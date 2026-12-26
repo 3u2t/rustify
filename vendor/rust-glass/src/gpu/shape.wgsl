@@ -276,13 +276,6 @@ fn fs(in: VOut) -> @location(0) vec4f {
             at = 0.0;
         }
         color = mix(s.color, s.color2, at);
-    } else if (s.kind == RRECT && s.radius.x <= 0.0 && s.radius.y <= 0.0 && s.stroke <= 0.0 && s.soft <= 0.0 && s.turn == 0.0) {
-        let d_box = abs(p - center) - half;
-        cov = edge_aa(max(d_box.x, d_box.y));
-        if (s.uv.x != 0.0 || s.uv.y != 0.0) {
-            let t = clamp(dot((p - s.rect.xy) / max(half * 2.0, vec2f(1.0)), s.uv.xy), 0.0, 1.0);
-            color = mix(s.color, s.color2, t);
-        }
     } else {
         let leans = s.kind == LEANING;
         let d = sd_squircle(p - center, half, select(s.radius, vec2f(0.0), leans), s.power).x;

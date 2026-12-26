@@ -1085,7 +1085,7 @@ impl Desk {
                         && b.right() + w >= s.right()
                         && self.photo_ready(ctx, &a.header_art, w.max(b.height())).is_some_and(|(_, s_img, _)| s_img >= 0.999)
                     {
-                        main_top = (b.bottom() - 1.).max(s.top() - 64.);
+                        main_top = (b.bottom() - 2.).max(s.top() - 64.);
                     }
                 }
             }
