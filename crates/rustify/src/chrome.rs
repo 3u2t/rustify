@@ -583,8 +583,6 @@ pub fn match_skin(w: &Window) {
 #[cfg(not(target_os = "macos"))]
 pub fn match_skin(_w: &Window) {}
 
-/// The material macOS has for sidebars, behind the first `side` points of the window. It shows where
-/// the page leaves them open, and takes its colors from the desktop.
 #[cfg(not(any(windows, target_os = "macos")))]
 pub fn native_frame(_w: &Window, _enabled: bool) {}
 

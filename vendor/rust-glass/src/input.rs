@@ -70,8 +70,7 @@ pub enum Event {
     Forward,
     /// The wheel or touchpad scrolled by this many points.
     Scroll(Vec2),
-    /// Continuous pixel-accurate scrolling from a trackpad or high-resolution
-    /// wheel, already smoothed by the system.
+    /// The same from a trackpad whose movement the system has smoothed already.
     ScrollPrecise(Vec2),
     /// A key was pressed.
     Key(Key),

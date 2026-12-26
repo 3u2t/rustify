@@ -823,7 +823,7 @@ impl Desk {
         self.v.apple.bright = bright;
         css::set_light(bright);
         ctx.theme.accent = accent_color();
-        // The sidebar stays open for what is behind the window. This is about what comes from there.
+        // Nothing is painted behind the sidebar, so this is its ground.
         ctx.clear_color = Color::gray(if bright { 0.93 } else { 0.18 }).alpha(0.);
         // This version has no library that folds.
         (self.v.library_typing, self.v.rail, self.v.library_edge) = (false, false, Rect::default());
@@ -1099,9 +1099,8 @@ impl Desk {
         let side = shown * (1. - gone);
         let far = ctx.screen.expand(64.);
         let edge = page.right();
-        // The energy saver goes without.
+        // The energy saver goes without, but not behind the names of the sidebar.
         let blur = if ctx.quality == Quality::Low { 0. } else { PHOTO_BLUR };
-        let side_blur = if ctx.quality == Quality::Low { 0. } else { VEIL_BLUR };
         let (blur_start, tint_start) = (PHOTO_BLUR_START / PHOTO_TALL, 0.4 / PHOTO_TALL);
         for (clip, x, u) in [
             (Rect { min: vec2(SIDE, far.top()), max: vec2(edge, far.bottom()) }, 0., uv),
@@ -1143,7 +1142,7 @@ impl Desk {
                     id,
                     mirror_uv,
                     tint.alpha(side * seen),
-                    side_blur,
+                    VEIL_BLUR,
                     0.,
                     1.,
                     tint_start,

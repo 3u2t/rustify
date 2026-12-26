@@ -244,8 +244,8 @@ impl ScrollArea {
             }
             if wheel[a] != 0.0 {
                 if precise {
-                    // Trackpads and high-res wheels already carry OS smoothing and inertia;
-                    // follow them 1:1 from the visible offset with smooth edge resistance.
+                    // It carries the smoothing and inertia of the system, so the page follows it 1:1
+                    // from the visible offset, with smooth resistance at the edges.
                     let cur = ax.offset.value;
                     let step = -wheel[a];
                     let next = cur + step;
@@ -284,7 +284,7 @@ impl ScrollArea {
             }
             if precise && wheel[a] != 0.0 {
                 ax.offset.set(ax.target);
-            } else if ax.offset.step_within(ax.target, Tuning::new(0.10, 1.0).paced(self.speed), dt, POINTS) {
+            } else if ax.offset.step_within(ax.target, Tuning::new(0.17, 1.0).paced(self.speed), dt, POINTS) {
                 s.last_move = ui.ctx.time;
                 ui.ctx.request_repaint();
             }
