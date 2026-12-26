@@ -181,6 +181,11 @@ fn fs(in: VOut) -> @location(0) vec4f {
     if (s.kind == SOFT_IMAGE) {
         let size = max(s.rect.zw - s.rect.xy, vec2f(1.0));
         let v = clamp((p.y - s.rect.y) / size.y, 0.0, 1.0);
+        // Once the tint fade reaches 100%, skip texture sampling completely.
+        if (s.color2.w >= 0.999 || (s.power < 1.0 && v >= 0.999)) {
+            let a = s.color.a * clip_coverage(s.clip, p) * mask_coverage(s.mask, p);
+            return vec4f(s.color.rgb * a, a);
+        }
         let bt = clamp((v - s.color2.z) / max(1.0 - s.color2.z, 0.001), 0.0, 1.0);
         // Smooth progressive blur curve matching the stepped hero blur without banding.
         let r_px = max(s.color2.x, s.color2.y * pow(bt, 1.25));
@@ -189,13 +194,14 @@ fn fs(in: VOut) -> @location(0) vec4f {
         var t: vec4f;
         if (r_px < 0.35) {
             let lod = max(log2(max(ratio, 0.001)), 0.0);
-            t = textureSampleLevel(image, samp, in.t, 0.0);
             if (lod > 0.0) {
                 let fine = max(lod - 1.25, 0.0);
                 let q = (s.uv.zw - s.uv.xy) / size * 0.2 * min(lod, 1.0);
                 let r = vec2f(q.x, -q.y);
                 t = (textureSampleLevel(image, samp, in.t + q, fine) + textureSampleLevel(image, samp, in.t - q, fine)
                     + textureSampleLevel(image, samp, in.t + r, fine) + textureSampleLevel(image, samp, in.t - r, fine)) * 0.25;
+            } else {
+                t = textureSampleLevel(image, samp, in.t, 0.0);
             }
         } else {
             let max_lod_u = max(textureNumLevels(image), 1u) - 1u;
@@ -270,6 +276,13 @@ fn fs(in: VOut) -> @location(0) vec4f {
             at = 0.0;
         }
         color = mix(s.color, s.color2, at);
+    } else if (s.kind == RRECT && s.radius.x <= 0.0 && s.radius.y <= 0.0 && s.stroke <= 0.0 && s.soft <= 0.0 && s.turn == 0.0) {
+        let d_box = abs(p - center) - half;
+        cov = edge_aa(max(d_box.x, d_box.y));
+        if (s.uv.x != 0.0 || s.uv.y != 0.0) {
+            let t = clamp(dot((p - s.rect.xy) / max(half * 2.0, vec2f(1.0)), s.uv.xy), 0.0, 1.0);
+            color = mix(s.color, s.color2, t);
+        }
     } else {
         let leans = s.kind == LEANING;
         let d = sd_squircle(p - center, half, select(s.radius, vec2f(0.0), leans), s.power).x;
@@ -284,7 +297,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
             let texels = abs(s.uv.zw - s.uv.xy) * vec2f(textureDimensions(image));
             let ratio = texels / max(half * 2.0, vec2f(1.0));
             let lod = max(log2(max(max(ratio.x, ratio.y), 0.001)), 0.0);
-            var t = textureSampleLevel(image, samp, in.t, 0.0);
+            var t: vec4f;
             if (lod > 0.0) {
                 // The mipmap closest in size is a blurred one. Four samples of a finer one, spread
                 // over the pixel, keep more detail and flicker less while the image moves.
@@ -293,6 +306,8 @@ fn fs(in: VOut) -> @location(0) vec4f {
                 let r = vec2f(q.x, -q.y);
                 t = (textureSampleLevel(image, samp, in.t + q, fine) + textureSampleLevel(image, samp, in.t - q, fine)
                     + textureSampleLevel(image, samp, in.t + r, fine) + textureSampleLevel(image, samp, in.t - r, fine)) * 0.25;
+            } else {
+                t = textureSampleLevel(image, samp, in.t, 0.0);
             }
             color = vec4f(t.rgb * s.color.rgb, t.a * s.color.a);
             if (leans && s.color2.w > 0.0) {

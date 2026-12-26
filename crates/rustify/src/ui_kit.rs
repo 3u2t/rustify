@@ -1166,12 +1166,29 @@ pub fn bars_in(ui: &mut Ui, mid: Vec2, size: f32, playing: bool, color: Color) {
     }
 }
 
+/// Trims a page-wide rectangle on the right so centered content (empty/offline states,
+/// retry prompts, spinners) stays centered in the visible space to the left of the Apple
+/// Music right sheet on pages that extend behind it.
+pub fn visible_row(ui: &mut Ui, mut a: Rect) -> Rect {
+    if css::apple() {
+        let edge: f32 = ui.ctx.get(Id::new("apple-sheet-right"));
+        let right = edge - apple::PAD;
+        if edge > 0. && a.left() < right && a.right() > right {
+            a.max.x = right.max(a.left() + 80.);
+        }
+    }
+    a
+}
+
 /// A centered message with its action right below it.
 pub fn state(ui: &mut Ui, i: Icon, title: &str, detail: &str, action: Option<(&str, Icon)>) -> bool {
-    let l = ui.layout_text(detail, &TextStyle::new(14.).wrap((ui.available_width() - 16.).max(80.)).align(TextAlign::Center));
+    let probe = visible_row(ui, rect(ui.next_pos().x, ui.next_pos().y, ui.available_width(), 1.));
+    let max_w = probe.width();
+    let l = ui.layout_text(detail, &TextStyle::new(14.).wrap((max_w - 16.).max(80.)).align(TextAlign::Center));
     // More lines than one move the button down.
     let more = if detail.is_empty() { 0. } else { (l.size.y - ui.layout_text("A", &TextStyle::new(14.)).size.y).max(0.) };
-    let a = row(ui, more + if action.is_some() { 226. } else { 164. });
+    let r = row(ui, more + if action.is_some() { 226. } else { 164. });
+    let a = visible_row(ui, r);
     ui.painter().icon(vec2(a.center().x, a.top() + 56.), 34., i, muted_color());
     center_snug(ui, sub(a, 0., 86., a.width(), 28.), title, 18., Weight::Semibold, text_color());
     ui.painter().text(vec2((a.center().x - l.size.x * 0.5).round(), (a.top() + 126. - (l.size.y - more) * 0.5).round()), &l, muted_color());
@@ -2211,13 +2228,19 @@ impl Desk {
     /// A picture that is not a cover and fills `a`. What `below` draws is seen until it is there.
     /// With `large` it is as sharp as its file, which takes a lot more memory.
     pub fn photo(&mut self, ui: &mut Ui, a: Rect, corner: f32, url: &str, large: bool, below: impl FnOnce(&mut Ui)) {
-        if !ui.clip.intersects(&a) || a.width() < 1. {
-            return;
-        }
         let art = ImageSet { sources: vec![ImageSource { url: url.into(), width: None, height: None }] };
         let most = COVER_PX as f32 / 1.3 / ui.ctx.pixels_per_point;
         let side = if large { a.width() } else { a.width().min(most) };
-        let loaded = self.art.picture(ui.ctx, &self.jobs, &art, side, ArtworkQuality::Default);
+        self.photo_of(ui, a, corner, &art, side, ArtworkQuality::Default, below)
+    }
+    /// [`Self::photo`] of the file in `art` that fits a longer side of `side` points. It has neither the
+    /// shadow nor the frame of a cover, so it can be a part of a card with the same corners.
+    #[allow(clippy::too_many_arguments)]
+    pub fn photo_of(&mut self, ui: &mut Ui, a: Rect, corner: f32, art: &ImageSet, side: f32, quality: ArtworkQuality, below: impl FnOnce(&mut Ui)) {
+        if !ui.clip.intersects(&a) || a.width() < 1. {
+            return;
+        }
+        let loaded = self.art.picture(ui.ctx, &self.jobs, art, side, quality);
         let t = match loaded {
             Some(_) if ui.ctx.theme.reduce_motion => 1.,
             Some((_, born, ..)) => ((ui.ctx.time - born) * COVER_FADE).clamp(0., 1.) as f32,

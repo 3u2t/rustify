@@ -31,8 +31,9 @@ const PAD: u32 = 32;
 const MAX_PROBES: u64 = 512;
 const INFO_STRIDE: u64 = 256;
 const MAX_PASSES: u64 = 64;
-/// Format of the half resolution target. It needs a real alpha channel.
-const HALF_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+/// Format of the half resolution target. Eight-bit RGBA matches the scene and
+/// swapchain while halving memory and bandwidth compared to 16-bit float.
+const HALF_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// Glass blurred by at least this many pixels has a smooth inside, drawn at
 /// half resolution.
 const HALF_BLUR: f32 = 6.0;
@@ -804,19 +805,21 @@ const TILE: f32 = 8.0;
 struct Grid {
     w: usize,
     h: usize,
+    tile: f32,
     cells: Vec<[u8; 2]>,
 }
 
 impl Grid {
-    fn reset(&mut self, screen: Px) {
-        self.w = (screen.x1 / TILE).ceil() as usize;
-        self.h = (screen.y1 / TILE).ceil() as usize;
+    fn reset(&mut self, screen: Px, ppp: f32) {
+        self.tile = (TILE * ppp.max(1.0)).round().max(TILE);
+        self.w = (screen.x1 / self.tile).ceil() as usize;
+        self.h = (screen.y1 / self.tile).ceil() as usize;
         self.cells.clear();
         self.cells.resize(self.w * self.h, [0; 2]);
     }
     fn span(&self, r: &Px) -> (usize, usize, usize, usize) {
-        let f = |v: f32, n: usize| ((v / TILE).max(0.0) as usize).min(n);
-        let c = |v: f32, n: usize| ((v / TILE).ceil().max(0.0) as usize).min(n);
+        let f = |v: f32, n: usize| ((v / self.tile).max(0.0) as usize).min(n);
+        let c = |v: f32, n: usize| ((v / self.tile).ceil().max(0.0) as usize).min(n);
         (f(r.x0, self.w), f(r.y0, self.h), c(r.x1, self.w), c(r.y1, self.h))
     }
     fn query(&self, r: &Px) -> (u8, u8) {
@@ -1865,7 +1868,7 @@ impl Renderer {
 
     /// Plans into `plan`, reusing what it holds from the last frame.
     fn plan_into(data: &DrawData, screen: Px, grid: &mut Grid, plan: &mut Plan) {
-        grid.reset(screen);
+        grid.reset(screen, data.ppp);
         let Plan { passes, shapes, pass_shapes, spare } = plan;
         for mut p in passes.drain(..) {
             p.items.clear();
@@ -2068,7 +2071,115 @@ impl Renderer {
         self.damage.valid = false;
     }
 
+    /// Whether the damaged regions found by [`Self::changed`] intersect the left
+    /// (`0..side_px`) and right (`side_px..`) halves of a split window.
+    #[cfg(target_os = "macos")]
+    pub fn dirty_split(&self, side_px: u32) -> (bool, bool) {
+        let Some(areas) = self.found else {
+            return (true, true);
+        };
+        let sx = side_px as f32;
+        let side = side_px > 0 && areas.iter().any(|a| a.x0 < sx);
+        let main = areas.iter().any(|a| a.x1 > sx);
+        (side, main)
+    }
+
+    /// Switches the internal scene texture format between 8-bit RGBA (when a
+    /// transparent slice needs alpha) and 10-bit RGB (when opaque), keeping all
+    /// uploaded images and glyph atlases intact.
+    #[cfg(target_os = "macos")]
+    pub fn set_scene_alpha(&mut self, alpha: bool) {
+        let format = if alpha { CLEAR_FORMAT } else { SCENE_FORMAT };
+        if self.scene_format == format {
+            return;
+        }
+        self.scene_format = format;
+        let common = include_str!("common.wgsl");
+        let module = |label: &str, src: String| {
+            self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(src.into()),
+            })
+        };
+        let shape_mod = module("shape", format!("{common}\n{}", include_str!("shape.wgsl")));
+        let glass_mod = module("glass", format!("{common}\n{}", include_str!("glass.wgsl")));
+        let blur_mod = module("blur", include_str!("blur.wgsl").into());
+        let pipe_layout = |groups: &[Option<&wgpu::BindGroupLayout>]| {
+            self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: groups,
+                immediate_size: 0,
+            })
+        };
+        let pipe = |label: &str,
+                    layout: &wgpu::PipelineLayout,
+                    m: &wgpu::ShaderModule,
+                    (vs, fs): (&str, &str),
+                    topo,
+                    blend| {
+            self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(layout),
+                vertex: wgpu::VertexState {
+                    module: m,
+                    entry_point: Some(vs),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState { topology: topo, ..Default::default() },
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: m,
+                    entry_point: Some(fs),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        use wgpu::PrimitiveTopology::{TriangleList, TriangleStrip};
+        let premultiplied = wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING;
+        let shape_pl = pipe_layout(&[Some(&self.shape_layout), Some(&self.atlas_layout), Some(&self.image_layout)]);
+        let glass_pl = pipe_layout(&[Some(&self.glass_layout), Some(&self.backdrop_layout)]);
+        let blur_pl = pipe_layout(&[Some(&self.blur_layout)]);
+        self.shape_pipe = pipe("shape", &shape_pl, &shape_mod, ("vs", "fs"), TriangleStrip, Some(premultiplied));
+        self.clear_pipe = pipe("clear", &shape_pl, &shape_mod, ("vs", "fs"), TriangleStrip, None);
+        self.glass_pipe = pipe("glass", &glass_pl, &glass_mod, ("vs", "fs"), TriangleStrip, Some(premultiplied));
+        self.blur_pipe = pipe("blur", &blur_pl, &blur_mod, ("vs", "fs"), TriangleList, None);
+        self.bed_pipe = pipe("bed", &blur_pl, &blur_mod, ("vs", "copy"), TriangleList, None);
+        self.targets = None;
+        self.bed = Bed::default();
+        self.damage.valid = false;
+    }
+
+    /// Whether the scene texture preserves full 8-bit alpha for transparent presentation.
+    #[cfg(target_os = "macos")]
+    pub fn has_scene_alpha(&self) -> bool {
+        self.scene_format == CLEAR_FORMAT
+    }
+
     pub fn render(&mut self, data: &DrawData, target: &wgpu::TextureView, w: u32, h: u32) {
+        self.render_split(data, Some(target), None, 0, w, h);
+    }
+
+    /// Renders the scene and presents to an opaque right slice (`target`, starting at
+    /// `side_w` physical pixels) and/or a transparent left slice (`side_target`, `0..side_w`)
+    /// in a single command buffer.
+    pub fn render_split(
+        &mut self,
+        data: &DrawData,
+        target: Option<&wgpu::TextureView>,
+        side_target: Option<&wgpu::TextureView>,
+        side_w: u32,
+        w: u32,
+        h: u32,
+    ) {
         if self.found.is_none() {
             self.changed(data, w, h);
         }
@@ -2510,7 +2621,7 @@ impl Renderer {
             }
         }
 
-        {
+        if let Some(target) = target {
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("present"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2522,7 +2633,7 @@ impl Renderer {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                timestamp_writes: time_this.map(|tm| wgpu::RenderPassTimestampWrites {
+                timestamp_writes: time_this.filter(|_| side_target.is_none()).map(|tm| wgpu::RenderPassTimestampWrites {
                     query_set: &tm.set,
                     // Without scene passes the frame starts here.
                     beginning_of_pass_write_index: passes.is_empty().then_some(0),
@@ -2532,12 +2643,38 @@ impl Renderer {
             });
             rp.set_pipeline(&self.present_pipe);
             rp.set_bind_group(0, &t.present_group, &[]);
-            // The instance index carries the corner radius.
-            let corner = self.corner.max(0.0).round() as u32;
+            // Low 16 bits carry the corner radius; high 16 bits carry the x offset in pixels.
+            let corner = (self.corner.max(0.0).round() as u32).min(0xFFFF);
+            let inst = ((side_w.min(0xFFFF)) << 16) | corner;
+            rp.draw(0..3, inst..inst + 1);
+        }
+        if let Some(side_view) = side_target {
+            let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("present_side"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: side_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                timestamp_writes: time_this.map(|tm| wgpu::RenderPassTimestampWrites {
+                    query_set: &tm.set,
+                    beginning_of_pass_write_index: (passes.is_empty() && target.is_none()).then_some(0),
+                    end_of_pass_write_index: Some(1),
+                }),
+                ..Default::default()
+            });
+            rp.set_pipeline(&self.present_pipe);
+            rp.set_bind_group(0, &t.present_group, &[]);
+            let corner = (self.corner.max(0.0).round() as u32).min(0xFFFF);
             rp.draw(0..3, corner..corner + 1);
         }
+        let timed = time_this.is_some() && (target.is_some() || side_target.is_some());
 
-        if let Some(tm) = time_this {
+        if timed && let Some(tm) = time_this {
             enc.resolve_query_set(&tm.set, 0..2, &tm.resolve, 0);
             enc.copy_buffer_to_buffer(&tm.resolve, 0, &tm.read, 0, 16);
         }
@@ -2547,7 +2684,6 @@ impl Renderer {
         if let Some(i) = slot {
             enc.copy_buffer_to_buffer(&self.stats, 0, &self.readbacks[i].buffer, 0, n_probes as u64 * 8);
         }
-        let timed = time_this.is_some();
         q.submit([enc.finish()]);
 
         let arm = |buffer: &wgpu::Buffer, state: &Arc<AtomicU8>| {
