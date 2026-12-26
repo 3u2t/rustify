@@ -1055,8 +1055,6 @@ pub struct View {
     pub library_open: bool,
     /// The window is too narrow for the library to open at all, as in a small tile.
     pub library_stuck: bool,
-    /// The column has Liked Songs above the list, so that leaves them out.
-    pub liked_apart: bool,
     /// Where the edge of the library was drawn, whether a dragged item hovers over it, and how far it is dragged.
     pub library_edge: Rect,
     pub library_drop_over: bool,
@@ -1501,11 +1499,10 @@ pub fn sidebar_index(route: &Route) -> Option<usize> {
     match route {
         Route::Home(_) => Some(0),
         Route::Search(_) | Route::Genre(_) => Some(1),
-        Route::Item(u, _) if u == LIKED => Some(2),
-        Route::Recents(_) => Some(3),
-        Route::Files => Some(4),
-        Route::Themes | Route::Theme(_) => Some(5),
-        Route::Library(_) => Some(6),
+        Route::Recents(_) => Some(2),
+        Route::Files => Some(3),
+        Route::Themes | Route::Theme(_) => Some(4),
+        Route::Library(_) => Some(5),
         _ => None,
     }
 }

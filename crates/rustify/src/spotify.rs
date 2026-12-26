@@ -393,7 +393,6 @@ impl Desk {
         }
     }
     fn spotify_shelf(&mut self, ui: &mut Ui) {
-        self.v.liked_apart = false;
         let a = ui.available();
         let w = a.width() - 32.;
         let shift = self.spotify_download_header(ui, a);
@@ -470,7 +469,6 @@ impl Desk {
         self.items(ui, Rect { min: vec2(a.left(), a.top() + y + 40.), max: a.max }, false)
     }
     fn spotify_rail(&mut self, ui: &mut Ui) {
-        self.v.liked_apart = false;
         let a = ui.available();
         let b = sub(a, a.width() * 0.5 - 20., 12., 40., 40.);
         let (r, h) = hit(ui, "unfold", b, tr("Open library"));
