@@ -201,7 +201,7 @@ impl Walk {
         let [_, back, _, me, _] = self.app.0.v.floating;
         Rect { min: back.min, max: me.max }
     }
-    /// Names in the library column, in reading order. Liked Songs are among the places above it.
+    /// Names in the library column, in reading order.
     fn shelf(&mut self) -> Vec<String> {
         let names: HashSet<String> = self.desk().library().iter().map(|i| i.name.clone()).collect();
         let (edge, player) = (self.desk().v.library_edge, self.desk().v.floating[0]);
@@ -5519,7 +5519,7 @@ async fn the_library_sorts_and_searches() {
     w.desk().extra.library_width = 520.;
     w.wait().await;
     w.save("69-wide-compact-grid");
-    let top = w.host.ctx.access_nodes().iter().find(|n| n.label == pins[1] && n.rect.left() < 320.).expect("the first cover").id;
+    let top = w.host.ctx.access_nodes().iter().find(|n| n.label == pins[0] && n.rect.left() < 320.).expect("the first cover").id;
     w.host.ctx.set_focus(Some(top));
     for (key, at) in [(Key::Right, 1), (Key::Down, 7), (Key::Left, 6), (Key::Up, 0)] {
         w.tap(key);
@@ -5538,12 +5538,12 @@ async fn the_library_sorts_and_searches() {
     w.text("vera");
     w.wait().await;
     assert_eq!(w.uri(), "spotify:playlist:m_rain", "it does not search Spotify");
-    assert_eq!(w.shelf(), ["Liked Songs", "Long Way Down to Water", "Vera Lund"], "names and creators match");
+    assert_eq!(w.shelf(), ["Long Way Down to Water", "Vera Lund"], "names and creators match");
     w.save("69-library-search");
     let p = w.host.ctx.access_nodes().iter().find(|n| n.label == "Vera Lund" && n.rect.right() < 320.).expect("a match").rect.center();
     w.press(p);
     w.wait().await;
-    assert_eq!((w.uri().as_str(), w.shelf().len()), ("spotify:artist:vera", 3));
+    assert_eq!((w.uri().as_str(), w.shelf().len()), ("spotify:artist:vera", 2));
     // Folded there is no field, so nothing may stay filtered by it.
     w.click("Library width");
     w.wait().await;
@@ -6818,13 +6818,27 @@ async fn glass_layout() {
     }
 
     let mut w = Walk::playing(NORMAL).await;
-    for (n, name) in ["Home", "Library", "Liked Songs", "Recents", "Local files"].into_iter().enumerate() {
+    for (n, name) in ["Home", "Library", "Recents", "Local files", "Themes"].into_iter().enumerate() {
         let p = w.top(name);
         w.press(p);
         w.wait().await;
-        assert_eq!(model::sidebar_index(&w.desk().route), Some([0, 6, 2, 3, 4][n]), "{name}");
+        assert_eq!(model::sidebar_index(&w.desk().route), Some([0, 5, 2, 3, 4][n]), "{name}");
         w.save(&format!("86-place-{n}"));
     }
+    // Liked Songs is the first of the lists, and nowhere else in the column, open or folded.
+    for (compact, tag) in [(false, "open"), (true, "folded")] {
+        w.desk().extra.compact = compact;
+        w.go(Route::home()).await;
+        let edge = w.desk().v.library_edge.right();
+        let all: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Liked Songs" && n.rect.right() <= edge).map(|n| n.rect).collect();
+        assert!(all.len() == 1 && all[0].top() > w.top("Library").y, "{tag}: {all:?}");
+        w.press(all[0].center());
+        w.wait().await;
+        assert_eq!(w.desk().route, Route::item(LIKED), "{tag}");
+        w.save(&format!("86-place-liked-{tag}"));
+    }
+    w.desk().extra.compact = false;
+    w.wait().await;
     let p = w.top("Search");
     let p = w.host.ctx.access_nodes().iter().filter(|n| n.label == "Search" && n.rect.left() < 300.).map(|n| n.rect.center()).next().unwrap_or(p);
     w.press(p);
