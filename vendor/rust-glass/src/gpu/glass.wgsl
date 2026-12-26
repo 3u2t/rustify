@@ -273,6 +273,40 @@ fn fs(in: VOut) -> @location(0) vec4f {
 
 // The glass at pixel `p`, premultiplied, before masks and clip.
 fn shade(g: Glass, p: vec2f) -> vec4f {
+    // Plain flat blur veil (e.g. Material::blur): exact same bicubic backdrop blur
+    // without running lens, dispersion, rim, lighting or squircle SDF math.
+    if (g.shape_count == 1u
+        && g.inner_amount == 0.0
+        && g.outer_amount == 0.0
+        && g.pinch == 0.0
+        && g.rim == 0.0
+        && g.rim_base == 0.0
+        && g.shadow == 0.0
+        && g.dark_edge == 0.0
+        && g.light_spill == 0.0
+        && g.inner_glow == 0.0
+        && g.inner_shadow == 0.0
+        && g.glow == 0.0
+        && g.brightness == 0.0
+        && g.dispersion == 0.0
+        && g.magnify == 1.0
+        && g.saturation == 1.0
+        && g.face_lo == 0.0
+        && g.face_hi == 1.0
+        && g.gone.x == 0.0)
+    {
+        let s0 = gshapes[g.shape_start];
+        if (s0.radius.x <= 0.0 && s0.radius.y <= 0.0 && s0.tint.a <= 0.0) {
+            let d_box = abs(p - s0.center) - s0.half;
+            let cov = edge_aa(max(d_box.x, d_box.y));
+            if (cov <= 0.0) {
+                return vec4f(0.0);
+            }
+            let c = sample_bg(p, g.blur);
+            let a = cov * g.opacity;
+            return vec4f(c * a, a);
+        }
+    }
     let f = field(g.shape_start, g.shape_count, g.fuse, p);
     let d = f.d;
     let n = f.n;
