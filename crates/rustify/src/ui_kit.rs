@@ -2210,13 +2210,19 @@ impl Desk {
     /// A picture that is not a cover and fills `a`. What `below` draws is seen until it is there.
     /// With `large` it is as sharp as its file, which takes a lot more memory.
     pub fn photo(&mut self, ui: &mut Ui, a: Rect, corner: f32, url: &str, large: bool, below: impl FnOnce(&mut Ui)) {
-        if !ui.clip.intersects(&a) || a.width() < 1. {
-            return;
-        }
         let art = ImageSet { sources: vec![ImageSource { url: url.into(), width: None, height: None }] };
         let most = COVER_PX as f32 / 1.3 / ui.ctx.pixels_per_point;
         let side = if large { a.width() } else { a.width().min(most) };
-        let loaded = self.art.picture(ui.ctx, &self.jobs, &art, side, ArtworkQuality::Default);
+        self.photo_of(ui, a, corner, &art, side, ArtworkQuality::Default, below)
+    }
+    /// [`Self::photo`] of the file in `art` that fits a longer side of `side` points. It has neither the
+    /// shadow nor the frame of a cover, so it can be a part of a card with the same corners.
+    #[allow(clippy::too_many_arguments)]
+    pub fn photo_of(&mut self, ui: &mut Ui, a: Rect, corner: f32, art: &ImageSet, side: f32, quality: ArtworkQuality, below: impl FnOnce(&mut Ui)) {
+        if !ui.clip.intersects(&a) || a.width() < 1. {
+            return;
+        }
+        let loaded = self.art.picture(ui.ctx, &self.jobs, art, side, quality);
         let t = match loaded {
             Some(_) if ui.ctx.theme.reduce_motion => 1.,
             Some((_, born, ..)) => ((ui.ctx.time - born) * COVER_FADE).clamp(0., 1.) as f32,
