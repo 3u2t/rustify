@@ -403,6 +403,7 @@ impl Desk {
         player.set_autoplay(prefs.autoplay);
         player.set_blocked_artists(extra.blocked_artists.clone());
         player.set_transpose(extra.transpose.clone());
+        player.set_paces(extra.paces.clone());
         player.set_shuffle(prefs.shuffle);
         player.set_smart_shuffle(prefs.shuffle && prefs.smart_shuffle && !extra.no_smart_shuffle);
         player.set_repeat(match prefs.repeat.as_str() {
@@ -1616,13 +1617,15 @@ impl Desk {
         }
         let Some(p) = self.presence.as_ref().filter(|_| self.v.own_presence) else { return };
         let a = &self.audio;
+        // Its timer goes by the clock, whatever the tempo is.
+        let by_clock = |ms: u64| (ms as f64 / a.speed() as f64) as u64;
         // Discord can show an elapsed timer even for a timestamp-free Listening activity.
         if let Some(t) = a.now_playing.as_ref().filter(|_| a.playing && !a.paused) {
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis() as i64
-                - a.position_ms as i64;
+                - by_clock(a.position_ms) as i64;
             if self
                 .v
                 .last_presence
@@ -1637,7 +1640,7 @@ impl Desk {
             } else {
                 t.duration_ms
             };
-            p.set(discord::DiscordActivity::for_track(t, a.position_ms, duration));
+            p.set(discord::DiscordActivity::for_track(t, by_clock(a.position_ms), by_clock(duration)));
         } else if self.v.last_presence.take().is_some() {
             p.clear()
         }
