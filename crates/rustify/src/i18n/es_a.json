@@ -135,7 +135,6 @@
  "Connect": "Connect",
  "Connect Spotify": "Conectar Spotify",
  "Connect access denied": "Acceso denegado a Connect",
- "Connect is off": "Connect está desactivado",
  "Connect request failed": "La solicitud a Connect falló",
  "Connect request timed out": "La solicitud a Connect agotó el tiempo de espera",
  "Connect unavailable": "Connect no disponible",
@@ -186,7 +185,6 @@
  "Custom": "Personalizado",
  "Custom CSS (hot-reload)": "CSS personalizado (recarga en caliente)",
  "DELETE": "DELETE",
- "DEVICES": "DISPOSITIVOS",
  "DJ X": "DJ X",
  "DJ X here. What can I play for you?": "Aquí DJ X. ¿Qué puedo poner para ti?",
  "DJ controls the order of this set. Your playback settings return when you play something else.": "El DJ controla el orden de esta sesión. Tus ajustes de reproducción se restauran cuando reproduces algo distinto.",
@@ -353,7 +351,7 @@
  "Move down": "Bajar",
  "Move to bottom": "Mover al final",
  "Move to top": "Mover al principio",
- "Move to:": "Mover a:",
+ "Move to folder": "Mover a una carpeta",
  "Move up": "Subir",
  "Other": "Otro",
  "Pinned": "Anclado",
@@ -452,5 +450,7 @@
  "Episode / Chapter": "Episodio / capítulo",
  "Version {version}  ·  {status}": "Versión {version}  ·  {status}",
  "Clear cache  ·  {size} MB": "Borrar caché  ·  {size} MB",
- "Source: {sources}": "Fuente: {sources}"
+ "Source: {sources}": "Fuente: {sources}",
+ "AutoPlay": "Autoplay",
+ "Continue Playing": "Seguir reproduciendo"
 }
