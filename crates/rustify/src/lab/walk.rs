@@ -9506,6 +9506,8 @@ async fn a_theme_puts_a_picture_behind_the_window() {
         }
         w.desk().v.pane = Pane::None;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
+        w.desk().extra.set_theme_setting("background", Some("From the theme".into()));
+        tokio::time::sleep(Duration::from_millis(900)).await;
         w.wait().await;
         assert!(!css::see_through(), "only the Spotify version is");
         w.save(&format!("picture-{tag}-glass"));
