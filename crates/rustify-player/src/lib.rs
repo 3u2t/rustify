@@ -1887,6 +1887,7 @@ impl Engine {
         &mut self,
         load: &Load,
     ) -> Option<Result<Loaded, SpotifyError>> {
+        let started = Instant::now();
         loop {
             if self.drain_during_load() {
                 return None;
@@ -1894,8 +1895,9 @@ impl Engine {
             if let Some(res) = load.wait(Duration::from_millis(15)) {
                 return Some(res);
             }
-            // A prefetched song may have been waiting for a while before it was needed.
-            if load.age() >= self.load_timeout {
+            // Only time spent waiting for this track to start counts: a prefetch that
+            // was early, or a download kept while paused, must not use up the timeout.
+            if started.elapsed() >= self.load_timeout {
                 self.release_load(None);
                 return Some(Err(SpotifyError::Io(std::io::Error::new(
                     std::io::ErrorKind::TimedOut,
@@ -4309,6 +4311,39 @@ mod blends {
         assert!(engine.state.error.as_deref().is_some_and(|e| e.contains("track load timed out")));
         assert_eq!(engine.state.now_playing.as_ref().unwrap().title, "a");
         assert_eq!(engine.queue.peek_next().unwrap().title, "b", "a manual pick is not skipped");
+    }
+
+    #[test]
+    fn stopping_or_pausing_a_stalled_load_does_not_skip_the_track() {
+        let (mut stopped, stop_tx) = engine();
+        stopped.load_timeout = Duration::from_millis(60);
+        let a = track("a");
+        stopped.queue.auto_advance = true;
+        stopped.queue.set_context("list".into(), "spotify:album:x".into(), vec![a.clone(), track("b")], 0);
+        let load = stopped.loader.stalled(&a.uri);
+        stopped.active = Some(load);
+        stopped.pending_auto = true;
+        stop_tx.send(PlayerCommand::Stop).unwrap();
+        stopped.start_pending(a.clone());
+        assert_eq!(stopped.state.notice_serial, 0);
+        assert!(stopped.state.error.is_none());
+        assert!(stopped.state.now_playing.is_some() && !stopped.state.audio_loading && !stopped.state.playing);
+        assert_eq!(stopped.auto_skips, 0);
+
+        let (mut paused, pause_tx) = engine();
+        paused.load_timeout = Duration::from_millis(60);
+        paused.queue.auto_advance = true;
+        paused.queue.set_context("list".into(), "spotify:album:x".into(), vec![a.clone(), track("b")], 0);
+        let load = paused.loader.stalled(&a.uri);
+        paused.active = Some(load);
+        paused.pending_auto = true;
+        pause_tx.send(PlayerCommand::TogglePause).unwrap();
+        paused.start_pending(a);
+        assert_eq!(paused.state.notice_serial, 0);
+        assert!(paused.state.error.is_none());
+        assert!(paused.state.paused && !paused.state.audio_loading);
+        assert_eq!(paused.auto_skips, 0);
+        assert!(paused.active.is_some(), "a paused download goes on");
     }
 
     #[test]
