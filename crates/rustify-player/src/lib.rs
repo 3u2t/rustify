@@ -88,7 +88,8 @@ async fn resolve_track_uri(sp: &SpClient, uri: &str) -> String {
 }
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +148,11 @@ pub struct PlayerState {
     pub position_ms: u64,
     /// Changes on every track start, even for two occurrences of the same URI.
     pub playback_generation: u64,
+    /// Changes on a confirmed transport discontinuity, including short seeks and loops.
+    pub seek_serial: u64,
+    /// Number of clock-rate changes in published snapshots. A consumer that misses
+    /// multiple changes cannot infer a seek from elapsed time alone.
+    pub clock_serial: u64,
     pub ab_repeat: AbRepeat,
     /// The current output supports the existing seek path.
     pub ab_repeat_available: bool,
@@ -197,6 +203,8 @@ impl Default for PlayerState {
             clip: None,
             position_ms: 0,
             playback_generation: 0,
+            seek_serial: 0,
+            clock_serial: 0,
             ab_repeat: AbRepeat::Off,
             ab_repeat_available: false,
             duration_ms: 0,
@@ -340,12 +348,31 @@ pub fn is_speech(t: &Track) -> bool {
     t.uri.starts_with("spotify:episode:")
 }
 
+#[derive(Default)]
+struct PlaybackNotifier {
+    callback: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    queued: AtomicBool,
+}
+impl PlaybackNotifier {
+    fn notify(&self) {
+        if let Some(wake) = self.callback.get() {
+            if !self.queued.swap(true, Ordering::AcqRel) { wake() }
+        }
+    }
+
+    fn acknowledge(&self) {
+        self.queued.store(false, Ordering::Release);
+    }
+}
+type PlaybackWake = Arc<PlaybackNotifier>;
+
 /// A handle to the background player service.
 #[derive(Clone)]
 pub struct Player {
     eq: Arc<EqShared>,
     tx: Sender<PlayerCommand>,
     shared: Arc<Mutex<Arc<PlayerState>>>,
+    playback_wake: PlaybackWake,
 }
 
 impl Player {
@@ -362,6 +389,8 @@ impl Player {
         let shared2 = shared.clone();
         let eq = Arc::new(EqShared::new());
         let output_eq = eq.clone();
+        let playback_wake = PlaybackWake::default();
+        let engine_wake = playback_wake.clone();
         std::thread::spawn(move || {
             // The formats an account may play say nothing about the next one.
             rustify_core::spclient::reset_format_access();
@@ -374,10 +403,23 @@ impl Player {
             };
             let sp = loader.sp.clone();
             loader.spawn(async move { sp.warm_up().await });
-            let engine = Engine::new(shared2, rx, loader, cache, output_eq);
+            let mut engine = Engine::new(shared2, rx, loader, cache, output_eq);
+            engine.playback_wake = engine_wake;
             engine.run();
         });
-        Self { tx, shared, eq }
+        Self { tx, shared, eq, playback_wake }
+    }
+
+    /// Wake the event loop on transport changes, not on normal playback ticks.
+    /// The callback runs on the player thread, after the new snapshot is available.
+    pub fn on_playback_change(&self, wake: impl Fn() + Send + Sync + 'static) {
+        let _ = self.playback_wake.callback.set(Box::new(wake));
+    }
+
+    /// The event-loop handler acknowledges before reading the newest snapshot.
+    /// Changes racing with that read can therefore wake it again.
+    pub fn acknowledge_playback_change(&self) {
+        self.playback_wake.acknowledge();
     }
 
     /// Cheap snapshot of the full player state.
@@ -1287,6 +1329,7 @@ enum ComingStage {
 struct Engine {
     output: Option<String>,
     shared: Arc<Mutex<Arc<PlayerState>>>,
+    playback_wake: PlaybackWake,
     rx: Receiver<PlayerCommand>,
     loader: Loader,
     /// The download behind the current track, if it did not come from the cache.
@@ -1297,6 +1340,8 @@ struct Engine {
     player: Option<AudioOutput>,
     pending: Option<Track>,
     pending_seek: Option<u64>,
+    /// A delayed user seek must not be reported before the selected track accepts it.
+    pending_seek_notify: bool,
     /// The pending track is being reloaded where it was paused.
     pending_paused: bool,
     transfer_sync: Option<(Instant, u64, String)>,
@@ -1327,6 +1372,22 @@ struct Engine {
     preview_holds_main: bool,
 }
 
+/// Changes that a system media client needs to hear even when the window gets no frames.
+fn clock_rate(a: &PlayerState) -> f32 {
+    if a.is_playing() { a.speed() } else { 0. }
+}
+
+fn transport_changed(old: &PlayerState, next: &PlayerState) -> bool {
+    old.playback_generation != next.playback_generation
+        || old.seek_serial != next.seek_serial
+        || old.now_playing.as_ref().map(|t| &t.uri) != next.now_playing.as_ref().map(|t| &t.uri)
+        || (old.playing, old.paused, old.audio_loading) != (next.playing, next.paused, next.audio_loading)
+        || (old.shuffle, old.repeat, old.duration_ms) != (next.shuffle, next.repeat, next.duration_ms)
+        || old.volume != next.volume
+        || old.speed() != next.speed()
+        || old.position_ms.abs_diff(next.position_ms) > 1500
+}
+
 impl Engine {
     fn new(
         shared: Arc<Mutex<Arc<PlayerState>>>,
@@ -1342,6 +1403,7 @@ impl Engine {
         Self {
             output: None,
             shared,
+            playback_wake: PlaybackWake::default(),
             rx,
             loader,
             active: None,
@@ -1355,6 +1417,7 @@ impl Engine {
             player: None,
             pending: None,
             pending_seek: None,
+            pending_seek_notify: false,
             pending_paused: false,
             transfer_sync: None,
             stop_requested: false,
@@ -1542,7 +1605,7 @@ impl Engine {
                 if let Some(t) = self.queue.next_track(true) {
                     self.sync_queue_state();
                     self.pending = Some(t);
-                    self.pending_seek = None;
+                    self.defer_seek(None, false);
                     self.pending_auto = false;
                     self.auto_skips = 0;
                     return true;
@@ -1569,7 +1632,7 @@ impl Engine {
                 match cmd {
                     PlayerCommand::Stop => {
                         self.pending = None;
-                        self.pending_seek = None;
+                        self.defer_seek(None, false);
                         self.stop_requested = true;
                         self.state.playing = false;
                         self.state.paused = false;
@@ -1660,8 +1723,29 @@ impl Engine {
 
     fn publish(&self) {
         let song_pace = self.state.now_playing.as_ref().map_or(1., |t| self.paces.pace(t));
+        let mut next = PlayerState { song_pace, ..self.state.clone() };
         let mut g = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-        *g = Arc::new(PlayerState { song_pace, ..self.state.clone() });
+        next.clock_serial = g.clock_serial.wrapping_add(u64::from(clock_rate(&g) != clock_rate(&next)));
+        let wake = self.playback_wake.callback.get().is_some() && transport_changed(&g, &next);
+        *g = Arc::new(next);
+        drop(g);
+        if wake { self.playback_wake.notify() }
+    }
+
+    /// Replace a pending position and its provenance together. A play/next/reload
+    /// that supersedes a seek must not inherit its notification.
+    fn defer_seek(&mut self, position: Option<u64>, notify: bool) {
+        self.pending_seek = position;
+        self.pending_seek_notify = notify && position.is_some();
+    }
+
+    fn accept_seek(&mut self, position: u64, result: Result<(), String>, notify: bool) -> bool {
+        if result.is_err() { return false }
+        if notify {
+            self.state.seek_serial = self.state.seek_serial.wrapping_add(1);
+        }
+        self.state.position_ms = position;
+        true
     }
 
     fn sync_queue_state(&mut self) {
@@ -2167,21 +2251,21 @@ impl Engine {
         self.state.error = None;
         if let Some((at, base, uri)) = self.transfer_sync.take() {
             if self.state.now_playing.as_ref().is_some_and(|t| t.uri == uri)
-                && self.pending_seek.unwrap_or(0) == base
+                && !self.pending_seek_notify && self.pending_seek.unwrap_or(0) == base
             {
-                self.pending_seek = Some(
+                self.defer_seek(Some(
                     base.saturating_add(at.elapsed().as_millis() as u64)
                         .min(duration_ms),
-                );
+                ), false);
             }
         }
         if self.state.pace != 1. && self.state.now_playing.as_ref().is_some_and(is_speech) {
             player.set_pace(self.state.pace);
         }
+        let notify_seek = std::mem::take(&mut self.pending_seek_notify);
         if let Some(ms) = self.pending_seek.take() {
             let target = ms.min(duration_ms);
-            let _ = player.seek_ms(target);
-            self.state.position_ms = target;
+            let _ = self.accept_seek(target, player.seek_ms(target), notify_seek);
         }
         self.publish();
         self.player = Some(player);
@@ -2233,7 +2317,7 @@ impl Engine {
                     self.sync_queue_state();
                     if let Some(t) = self.queue.current_track() {
                         self.pending = Some(t);
-                        self.pending_seek = None;
+                        self.defer_seek(None, false);
                         interrupted = true;
                     }
                 }
@@ -2245,14 +2329,14 @@ impl Engine {
                     self.pending_auto = false;
                     self.sync_queue_state();
                     self.pending = Some(t);
-                    self.pending_seek = None;
+                    self.defer_seek(None, false);
                     interrupted = true;
                 }
                 PlayerCommand::Next => {
                     if let Some(t) = self.queue.next_track(false) {
                         self.sync_queue_state();
                         self.pending = Some(t);
-                        self.pending_seek = None;
+                        self.defer_seek(None, false);
                         self.auto_skips = 0;
                         self.pending_auto = false;
                         interrupted = true;
@@ -2264,7 +2348,7 @@ impl Engine {
                     if let Some(t) = self.queue.previous_track() {
                         self.sync_queue_state();
                         self.pending = Some(t);
-                        self.pending_seek = None;
+                        self.defer_seek(None, false);
                         self.auto_skips = 0;
                         self.pending_auto = false;
                         interrupted = true;
@@ -2274,7 +2358,7 @@ impl Engine {
                     if let Some(t) = self.queue.select_upcoming(i) {
                         self.sync_queue_state();
                         self.pending = Some(t);
-                        self.pending_seek = None;
+                        self.defer_seek(None, false);
                         self.auto_skips = 0;
                         self.pending_auto = false;
                         interrupted = true;
@@ -2313,12 +2397,15 @@ impl Engine {
                     self.state.playing = false;
                     self.state.paused = true;
                     self.state.audio_loading = false;
-                    self.state.position_ms = self.pending_seek.unwrap_or_default();
+                    let target = self.pending_seek.unwrap_or_default();
+                    let notify = std::mem::take(&mut self.pending_seek_notify);
+                    // A paused pending track can accept its cursor without opening an output.
+                    let _ = self.accept_seek(target, Ok(()), notify);
                     interrupted = true;
                 }
                 PlayerCommand::Stop => {
                     self.pending = None;
-                    self.pending_seek = None;
+                    self.defer_seek(None, false);
                     self.autoplay = None;
                     self.state.audio_loading = false;
                     self.state.playing = false;
@@ -2328,7 +2415,7 @@ impl Engine {
                     interrupted = true;
                 }
                 PlayerCommand::SeekMs(ms) => {
-                    self.pending_seek = Some(ms);
+                    self.defer_seek(Some(ms), true);
                 }
                 other => {
                     self.apply_meta_command(other);
@@ -2449,7 +2536,7 @@ impl Engine {
                 if self.output == id { return false; }
                 self.output = id;
                 if let Some(stream) = self.player.take() {
-                    self.pending_seek = Some(stream.position_ms());
+                    self.defer_seek(Some(stream.position_ms()), false);
                     stream.fade_out(Duration::from_millis(120));
                     if self.state.playing {
                         self.pending = self.state.now_playing.clone();
@@ -2506,7 +2593,7 @@ impl Engine {
                 self.pending_auto = false;
                 self.sync_queue_state();
                 self.pending = self.queue.current_track();
-                self.pending_seek = None;
+                self.defer_seek(None, false);
                 return true;
             }
             PlayerCommand::PlayTrack(t) => {
@@ -2517,14 +2604,14 @@ impl Engine {
                 self.pending_auto = false;
                 self.sync_queue_state();
                 self.pending = Some(t);
-                self.pending_seek = None;
+                self.defer_seek(None, false);
                 return true;
             }
             PlayerCommand::Next => {
                 if let Some(t) = self.queue.next_track(false) {
                     self.sync_queue_state();
                     self.pending = Some(t);
-                    self.pending_seek = None;
+                    self.defer_seek(None, false);
                     self.auto_skips = 0;
                     self.pending_auto = false;
                     return true;
@@ -2534,7 +2621,7 @@ impl Engine {
                 if let Some(t) = self.queue.previous_track() {
                     self.sync_queue_state();
                     self.pending = Some(t);
-                    self.pending_seek = None;
+                    self.defer_seek(None, false);
                     self.auto_skips = 0;
                     self.pending_auto = false;
                     return true;
@@ -2544,7 +2631,7 @@ impl Engine {
                 if let Some(t) = self.queue.select_upcoming(i) {
                     self.sync_queue_state();
                     self.pending = Some(t);
-                    self.pending_seek = None;
+                    self.defer_seek(None, false);
                     self.auto_skips = 0;
                     self.pending_auto = false;
                     return true;
@@ -2558,7 +2645,7 @@ impl Engine {
             }
             PlayerCommand::Stop => {
                 self.pending = None;
-                self.pending_seek = None;
+                self.defer_seek(None, false);
                 self.autoplay = None;
                 self.stop_requested = true;
                 self.state.ab_repeat_available = false;
@@ -2626,7 +2713,7 @@ impl Engine {
                 self.state.ab_repeat.clear();
                 self.refresh_duration();
                 self.state.playback_generation = self.state.playback_generation.wrapping_add(1);
-                self.pending_seek = (position_ms > 0).then_some(position_ms);
+                self.defer_seek((position_ms > 0).then_some(position_ms), false);
                 self.sync_queue_state();
                 self.publish();
             }
@@ -2702,9 +2789,8 @@ impl Engine {
                                 if self.state.ab_repeat.apply(action, position, duration_ms) {
                                     // Apply B immediately, even while paused. Don't toggle playback.
                                     if let Some((start, _)) = self.state.ab_repeat.bounds() {
-                                        if player.seek_ms(start).is_ok() {
-                                            self.state.position_ms = start;
-                                        } else {
+                                        let result = player.seek_ms(start);
+                                        if !self.accept_seek(start, result, true) {
                                             self.state.ab_repeat.clear();
                                         }
                                     }
@@ -2720,22 +2806,23 @@ impl Engine {
                             if let Some((_, blend)) = self.state.now_playing.as_ref().and_then(|t| self.queue.next_blend(t)) {
                                 if let Some(next) = self.queue.next_track(true) {
                                     self.pending = Some(next);
-                                    self.pending_seek = Some(blend.enter_ms);
+                                    self.defer_seek(Some(blend.enter_ms), false);
                                     self.sync_queue_state();
                                     self.fade_player();
                                     return;
                                 }
                             }
                         }
-                        if let Some(player) = self.player.as_ref() {
-                            if player.seek_ms(target).is_err() && self.state.ab_repeat != AbRepeat::Off {
+                        let Some(player) = self.player.as_ref() else { continue };
+                        let result = player.seek_ms(target);
+                        if !self.accept_seek(target, result, true) {
+                            if self.state.ab_repeat != AbRepeat::Off {
                                 self.state.ab_repeat.clear();
                                 self.refresh_duration();
                                 self.publish();
-                                continue;
                             }
+                            continue;
                         }
-                        self.state.position_ms = target;
                         self.publish();
                     }
                     PlayerCommand::Stop => {
@@ -2758,7 +2845,7 @@ impl Engine {
                     }
                     PlayerCommand::ReloadAudio => {
                         if let Some(player) = self.player.as_ref() {
-                            self.pending_seek = Some(player.position_ms());
+                            self.defer_seek(Some(player.position_ms()), false);
                             self.pending_paused = self.state.paused;
                             self.pending = self.queue.current_track().or_else(|| self.state.now_playing.clone());
                             self.pending_auto = false;
@@ -2773,7 +2860,7 @@ impl Engine {
                         if let Some(t) = self.queue.next_track(false) {
                             self.sync_queue_state();
                             self.pending = Some(t);
-                            self.pending_seek = None;
+                            self.defer_seek(None, false);
                             self.auto_skips = 0;
                             self.pending_auto = false;
                             self.fade_player();
@@ -2791,24 +2878,22 @@ impl Engine {
                             .unwrap_or(0);
                         if pos > 3000 {
                             if let Some(player) = self.player.as_ref() {
-                                let _ = player.seek_ms(0);
+                                let result = player.seek_ms(0);
+                                if self.accept_seek(0, result, true) { self.publish() }
                             }
-                            self.state.position_ms = 0;
-                            self.publish();
                         } else if let Some(t) = self.queue.previous_track() {
                             self.sync_queue_state();
                             self.pending = Some(t);
-                            self.pending_seek = None;
+                            self.defer_seek(None, false);
                             self.auto_skips = 0;
                             self.pending_auto = false;
                             self.fade_player();
                             return;
                         } else {
                             if let Some(player) = self.player.as_ref() {
-                                let _ = player.seek_ms(0);
+                                let result = player.seek_ms(0);
+                                if self.accept_seek(0, result, true) { self.publish() }
                             }
-                            self.state.position_ms = 0;
-                            self.publish();
                         }
                     }
                     other => {
@@ -2867,7 +2952,8 @@ impl Engine {
             if let Some(target) = self.state.ab_repeat.loop_target(pos, duration_ms, self.state.is_playing(), finished) {
                 if player.stream_error().is_none() && player.seek_ms(target).is_ok() {
                     player.resume();
-                    self.state.position_ms = target;
+                    // Even a 500 ms A/B loop is an actual discontinuity.
+                    let _ = self.accept_seek(target, Ok(()), true);
                     self.publish();
                     std::thread::sleep(Duration::from_millis(25));
                     continue;
@@ -2897,14 +2983,13 @@ impl Engine {
                     };
                     self.fail(error);
                     // Pressing play continues from here.
-                    self.pending_seek = Some(pos);
+                    self.defer_seek(Some(pos), false);
                     return;
                 }
                 // Repeat-one restarts in place.
-                if self.queue.auto_advance && self.queue.repeat == RepeatMode::Track {
-                    let _ = player.seek_ms(0);
+                if self.queue.auto_advance && self.queue.repeat == RepeatMode::Track && player.seek_ms(0).is_ok() {
                     player.resume();
-                    self.state.position_ms = 0;
+                    let _ = self.accept_seek(0, Ok(()), true);
                     self.state.playing = true;
                     self.state.paused = false;
                     self.state.finished_serial = self.state.finished_serial.wrapping_add(1);
@@ -3007,7 +3092,7 @@ impl Engine {
     fn reopen_output(&mut self, position_ms: u64) {
         const WINDOW: Duration = Duration::from_secs(15);
         self.player = None;
-        self.pending_seek = Some(position_ms);
+        self.defer_seek(Some(position_ms), false);
         self.device_losses.retain(|at| at.elapsed() < WINDOW);
         self.device_losses.push(Instant::now());
         if !self.state.playing {
@@ -3056,9 +3141,12 @@ impl Engine {
                         continue;
                     }
                     PlayerCommand::SeekMs(ms) if self.state.paused => {
-                        self.state.position_ms = ms.min(self.state.duration_ms);
-                        self.pending_seek = Some(self.state.position_ms);
-                        self.publish();
+                        if self.state.now_playing.is_some() {
+                            let position = ms.min(self.state.duration_ms);
+                            let _ = self.accept_seek(position, Ok(()), true);
+                            self.defer_seek(Some(position), false);
+                            self.publish();
+                        }
                         continue;
                     }
                     PlayerCommand::SeekMs(ms) => {
@@ -3066,7 +3154,7 @@ impl Engine {
                         // restart it from the requested position.
                         if let Some(track) = self.state.now_playing.clone() {
                             self.pending = Some(track);
-                            self.pending_seek = Some(ms);
+                            self.defer_seek(Some(ms), true);
                         }
                         self.auto_skips = 0;
                         self.pending_auto = false;
@@ -3077,7 +3165,7 @@ impl Engine {
                         // for the new quality and stay paused where it was.
                         if self.state.paused {
                             if let Some(track) = self.queue.current_track().or_else(|| self.state.now_playing.clone()) {
-                                self.pending_seek = Some(self.pending_seek.unwrap_or(self.state.position_ms));
+                                self.defer_seek(Some(self.pending_seek.unwrap_or(self.state.position_ms)), false);
                                 self.pending_paused = true;
                                 self.pending = Some(track);
                                 self.pending_auto = false;
@@ -3898,6 +3986,29 @@ mod blends {
     }
 
     #[test]
+    fn a_short_seek_and_loop_notify_after_the_output_accepts_them() {
+        let (player, _) = play(0);
+        player.send(PlayerCommand::SetPaused(true));
+        let paused = until(&player, "pause", |s| s.paused && s.ab_repeat_available);
+        player.seek_ms(200);
+        let a = until(&player, "short seek", |s| s.seek_serial != paused.seek_serial);
+        assert_eq!((a.position_ms, a.playback_generation), (200, paused.playback_generation));
+        player.send(PlayerCommand::SetAbRepeat { generation: a.playback_generation, action: AbRepeatAction::SetStart });
+        let marked = until(&player, "A", |s| matches!(s.ab_repeat, AbRepeat::Start(_)));
+        player.seek_ms(850);
+        let b = until(&player, "B position", |s| s.seek_serial != marked.seek_serial);
+        assert_eq!(b.position_ms, 850);
+        player.send(PlayerCommand::SetAbRepeat { generation: b.playback_generation, action: AbRepeatAction::SetEnd });
+        let looping = until(&player, "loop markers", |s| s.ab_repeat.bounds().is_some() && s.seek_serial != b.seek_serial);
+        let (start, end) = looping.ab_repeat.bounds().unwrap();
+        assert!((500..1500).contains(&(end - start)));
+        assert!(looping.paused);
+        player.send(PlayerCommand::SetPaused(false));
+        let looped = until(&player, "short loop jump", |s| s.seek_serial != looping.seek_serial);
+        assert!(looped.is_playing() && looped.position_ms < end);
+    }
+
+    #[test]
     fn a_seek_another_output_or_next_leaves_a_blend_cleanly() {
         let (player, tracks) = play(0);
         player.send(mix(&tracks));
@@ -3957,6 +4068,60 @@ mod blends {
         let loader = Loader::new(ApiClient::new("test"), cache.clone()).unwrap();
         let engine = Engine::new(Default::default(), rx, loader, cache, Arc::new(EqShared::new()));
         (engine, tx)
+    }
+
+    #[test]
+    fn published_transport_changes_wake_without_a_playback_timer() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let (mut engine, _) = engine();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = calls.clone();
+        let snapshot = engine.shared.clone();
+        let _ = engine.playback_wake.callback.set(Box::new(move || {
+            // Callbacks must see the published state and not hold its mutex.
+            assert!(snapshot.try_lock().is_ok());
+            seen.fetch_add(1, Ordering::Relaxed);
+        }));
+        engine.state.now_playing = Some(track("a"));
+        engine.state.playing = true;
+        engine.publish();
+        assert_eq!(calls.swap(0, Ordering::Relaxed), 1);
+        engine.playback_wake.acknowledge();
+        for _ in 0..500 {
+            engine.state.position_ms += 25;
+            engine.publish();
+        }
+        assert_eq!(calls.swap(0, Ordering::Relaxed), 0);
+        let clock_serial = engine.shared.lock().unwrap().clock_serial;
+        engine.state.paused = true;
+        engine.publish();
+        assert_eq!(calls.swap(0, Ordering::Relaxed), 1);
+        // No unbounded queue of wakes, but preserve missed clock changes.
+        engine.state.paused = false;
+        engine.publish();
+        assert_eq!(calls.swap(0, Ordering::Relaxed), 0);
+        assert_eq!(engine.shared.lock().unwrap().clock_serial, clock_serial + 2);
+        engine.playback_wake.acknowledge();
+        assert!(!engine.accept_seek(engine.state.position_ms + 200, Err("failed".into()), true));
+        engine.publish();
+        assert_eq!(calls.swap(0, Ordering::Relaxed), 0, "failed seek");
+        assert!(engine.accept_seek(engine.state.position_ms + 200, Ok(()), true));
+        engine.publish();
+        assert_eq!(calls.swap(0, Ordering::Relaxed), 1, "short seek");
+        engine.playback_wake.acknowledge();
+        assert!(engine.accept_seek(engine.state.position_ms - 500, Ok(()), true));
+        engine.publish();
+        assert_eq!(calls.swap(0, Ordering::Relaxed), 1, "short loop jump");
+        engine.playback_wake.acknowledge();
+        for n in 1..100 {
+            engine.state.volume = n as f32 / 100.;
+            engine.publish();
+        }
+        assert_eq!(calls.swap(0, Ordering::Relaxed), 1, "slider burst coalesces");
+        engine.playback_wake.acknowledge();
+        engine.state.now_playing = Some(track("b"));
+        engine.publish();
+        assert_eq!(calls.swap(0, Ordering::Relaxed), 1);
     }
 
     /// A track that is loading and will never arrive.
@@ -4174,6 +4339,11 @@ mod blends {
         tx.send(PlayerCommand::SeekMs(12_000)).unwrap();
         assert!(engine.drain_during_load());
         assert_eq!((engine.pending.as_ref().unwrap().title.as_str(), engine.pending_seek), ("b", Some(12_000)));
+        assert!(engine.pending_seek_notify);
+        // The outstanding seek belongs to b, not the a snapshot sent before b begins.
+        assert_eq!(engine.shared.lock().unwrap().seek_serial, 0);
+        engine.apply_meta_command(PlayerCommand::PlayTrack(track("c")));
+        assert!(engine.pending_seek.is_none() && !engine.pending_seek_notify);
     }
 
     #[test]
