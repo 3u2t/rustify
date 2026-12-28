@@ -408,21 +408,37 @@ impl Desk {
     /// Tells the player how the current song goes over into the next. Also runs while the window
     /// is minimized.
     pub fn mix_tick(&mut self) {
+        let mut learned_bpm = false;
         while let Ok(loaded) = self.mixer.rx.try_recv() {
-            let m = &mut self.mixer;
             match loaded {
-                Loaded::Tempos(Some(all)) => m.tempos.extend(all),
+                Loaded::Tempos(Some(all)) => {
+                    for (uri, tempo) in &all {
+                        learned_bpm |= self.extra.paces.record_bpm(uri, tempo.bpm);
+                    }
+                    self.mixer.tempos.extend(all);
+                }
                 Loaded::Tempos(None) => {
-                    m.asked.clear();
-                    m.retry = Some(Instant::now())
+                    self.mixer.asked.clear();
+                    self.mixer.retry = Some(Instant::now())
                 }
                 Loaded::Grid(uri, Some(grid)) => {
-                    m.grids.insert(uri, Some(Arc::new(grid)));
+                    self.mixer.grids.insert(uri, Some(Arc::new(grid)));
                 }
                 Loaded::Grid(uri, None) => {
-                    m.grids.remove(&uri);
-                    m.retry = Some(Instant::now())
+                    self.mixer.grids.remove(&uri);
+                    self.mixer.retry = Some(Instant::now())
                 }
+            }
+        }
+        if learned_bpm && self.extra.paces.unit == rustify_player::TempoUnit::Bpm {
+            self.player.set_paces(self.extra.paces.clone());
+        }
+        // A target BPM needs the tempo of what plays next before it starts.
+        if self.extra.paces.unit == rustify_player::TempoUnit::Bpm && self.extra.paces.all_bpm.is_some() {
+            let playing = self.local.clone();
+            if let Some(t) = playing.now_playing.as_ref().filter(|t| t.narration.is_none() && t.uri.starts_with("spotify:track:")) {
+                let ahead = playing.upcoming.iter().map(|i| i.track.uri.as_str());
+                self.want_tempos(&t.uri, playing.upcoming.len(), ahead.chain([t.uri.as_str()]));
             }
         }
         // Keep the pair open in the editor ready, even when it is not next in playback.

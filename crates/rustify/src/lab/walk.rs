@@ -8602,11 +8602,11 @@ async fn a_song_plays_at_another_tempo() {
         w.wait().await;
         w.click(tr("For all songs"));
         w.wait().await;
-        let pace = w.desk().extra.paces.all;
-        assert!(pace > 1.2 && w.desk().extra.paces.songs.is_empty());
+        let target = w.desk().extra.paces.all_bpm.expect("a BPM for all songs");
+        assert!(target > own * 1.2 && w.desk().extra.paces.songs.is_empty() && w.desk().extra.paces.all == 1.);
         w.click(tr("Auto"));
         w.wait().await;
-        assert_eq!((w.desk().extra.paces.all, bpm(&mut w)), (1., own));
+        assert_eq!((w.desk().extra.paces.all_bpm, bpm(&mut w)), (None, own));
         w.click(tr("A little slower"));
         w.wait().await;
         assert_eq!((w.desk().extra.paces.all, bpm(&mut w), w.desk().extra.paces.songs.len()), (1., own - 1., 1));
@@ -8647,12 +8647,14 @@ async fn a_song_plays_at_another_tempo() {
         // The other way in, for songs whose tempo nobody knows. It goes by percent.
         w.wait().await;
         w.desk().mixer.tempos.clear();
+        w.desk().extra.paces.bpms.clear();
         w.click(tr("More controls"));
         w.wait().await;
         w.save(&format!("bpm-{tag}-5-more"));
         w.click(tr("Tempo"));
         w.wait().await;
         w.desk().mixer.tempos.clear();
+        w.desk().extra.paces.bpms.clear();
         w.click(tr("Auto"));
         for _ in 0..3 {
             w.click(tr("A little slower"));
