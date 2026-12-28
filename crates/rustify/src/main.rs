@@ -645,6 +645,10 @@ impl App for Rustify {
             }
         }
         let mut drew_mini = false;
+        let window_active = !self.mini.active() && self.window.as_ref().is_some_and(|w| w.has_focus());
+        if let Some(d) = self.desk.as_mut() {
+            d.friends.focused = window_active;
+        }
         if self.skin().is_none() {
             if let Some(d) = self.desk.as_mut() {
                 d.tick(ctx)

@@ -921,10 +921,7 @@ impl Desk {
                     self.errors.remove(&Route::Lyrics(t.uri.clone()));
                 }
             }
-            Pane::Friends => {
-                self.friends.fetched_at = None;
-                self.refresh_friends()
-            }
+            Pane::Friends => self.retry_friends(),
             _ => (),
         }
     }
