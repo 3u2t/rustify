@@ -385,7 +385,7 @@ impl Desk {
         if let Some(moved) = prefs.move_volume() {
             extra.last_volume = extra.last_volume.map(moved)
         }
-        css::set_colors(extra.colors);
+        css::set_colors(extra.palette().copied().unwrap_or_default());
         css::set_backdrop(extra.theme_choice("background") == "From the theme", false);
         rustify_core::spclient::set_audio_quality(extra.audio_quality);
         let cached_access = extra.dj_access;

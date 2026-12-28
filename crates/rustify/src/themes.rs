@@ -323,6 +323,12 @@ pub fn convert(e: &mut Extras) {
             e.theme_colors.entry(e.worn().into()).or_insert(old);
         }
     }
+    // Element colors were one shared set; their green accent belonged to Spotify, and the
+    // other themes start with their own colors.
+    if !e.colors.is_empty() {
+        let old = std::mem::take(&mut e.colors);
+        e.palettes.entry(official(Skin::Spotify).into()).or_insert(old);
+    }
 }
 fn take_apart(e: &mut Extras, old: Theme) {
     let base = said(&old.css, "base", 16).to_lowercase();
@@ -1594,6 +1600,32 @@ mod tests {
         let saved = serde_json::to_string(&e).unwrap();
         let back: Extras = serde_json::from_str(&saved).unwrap();
         assert_eq!((back.color_theme(), back.theme_colors.len()), (Some("nord"), 2));
+    }
+    #[test]
+    fn element_colors_belong_to_each_theme_and_old_ones_stay_on_spotify() {
+        let accent = |e: &Extras| e.palette().and_then(|p| p.accent);
+        let mut e = Extras {
+            skin: Some(Skin::Glass),
+            colors: crate::css::ThemeColors { accent: Some(0x35b964), ..Default::default() },
+            ..Default::default()
+        };
+        convert(&mut e);
+        assert_eq!(accent(&e), None);
+        e.set_palette(crate::css::ThemeColors { accent: Some(0x112233), ..Default::default() });
+        e.skin = Some(Skin::Spotify);
+        assert_eq!(accent(&e), Some(0x35b964));
+        e.skin = Some(Skin::Apple);
+        assert_eq!(accent(&e), None);
+        e.skin = Some(Skin::Glass);
+        assert_eq!(accent(&e), Some(0x112233));
+        let saved = serde_json::to_string(&e).unwrap();
+        assert!(!saved.contains("\"colors\""));
+        let back: Extras = serde_json::from_str(&saved).unwrap();
+        assert_eq!(back.palettes.len(), 2);
+        assert_eq!(back.palettes.get("spotify").and_then(|p| p.accent), Some(0x35b964));
+        // Clearing all colors of a theme leaves nothing of it.
+        e.set_palette(Default::default());
+        assert!(!e.palettes.contains_key("liquid-glass"));
     }
     #[test]
     fn what_was_changed_before_themes_had_settings_stays() {

@@ -833,10 +833,10 @@ fn run_app() -> Result<(), String> {
     let mut stored = std::fs::read(user_data::data_dir().join("interface.json"))
         .ok()
         .and_then(|b| serde_json::from_slice::<model::Extras>(&b).ok());
-    css::set_colors(stored.as_ref().map_or_else(Default::default, |e| e.colors));
     icons::set(stored.as_ref().map_or_else(Default::default, |e| e.icon));
     if let Some(e) = &mut stored {
         themes::convert(e);
+        css::set_colors(e.palette().copied().unwrap_or_default());
         css::set_backdrop(e.theme_choice("background") == "From the theme", false);
         themes::start(e)
     }
