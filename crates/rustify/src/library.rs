@@ -1815,7 +1815,7 @@ impl Desk {
             note(ui, tr("Rustify plays on its own"))
         }
         if !searching { group(ui, tr("Appearance")); }
-        if settings_hit_any(&q, &["Appearance", "Themes", "skin", "Spotify", "Liquid Glass", "interface", "Color themes"]) {
+        if settings_hit_any(&q, &["Appearance", "Themes", "skin", "Spotify", "Liquid Glass", "interface", "Colors"]) {
             if searching {
                 settings_mark();
             }
