@@ -1181,6 +1181,7 @@ pub struct View {
     /// The settings could not be written the last time.
     pub unsaved: bool,
     pub error_serial: u64,
+    pub notice_serial: u64,
     pub empty_next_serial: u64,
     pub finished: u64,
     pub saved_at: f64,
@@ -1421,6 +1422,8 @@ pub fn friendly(e: &str) -> &'static str {
         tr("Check your audio output device and try again.")
     } else if e.contains("local file") {
         tr("File unavailable. Rescan your music folders.")
+    } else if e.starts_with("Skipped track") {
+        tr("Couldn’t play this track. Skipping to the next one.")
     } else {
         tr("Couldn’t load this item. Check your connection and try again.")
     }
