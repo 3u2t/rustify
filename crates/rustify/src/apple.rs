@@ -1937,7 +1937,7 @@ impl Desk {
         let zone = Self::loud_zone(a, was);
         let held: bool = ui.ctx.get(id.with("held"));
         let by_key = ["loud", "volume"].iter().any(|k| ui.ctx.shows_focus(ui.make_id(k)));
-        let open = was && (held || by_key || self.v.menu.is_none() && ui.ctx.input.pointer.is_some_and(|p| zone.contains(p)));
+        let open = was && (held || by_key || self.v.menu.is_none() && ui.pointer_in(zone));
         ui.ctx.set(id, open);
         ui.ctx.animate_bool(id, open, if open { Tuning::new(0.4, 1.) } else { Tuning::SNAP.paced(0.9) }).clamp(0., 1.)
     }
