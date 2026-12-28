@@ -680,6 +680,9 @@ impl Desk {
             download.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
             ctx.toast(Some(Icon::Info), tr("Download canceled"))
         }
+        if self.v.export.take().is_some() {
+            ctx.toast(Some(Icon::Info), tr("Download canceled"))
+        }
         if let Some(p) = self.presence.take() {
             p.clear()
         }
