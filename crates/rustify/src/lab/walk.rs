@@ -7889,6 +7889,39 @@ async fn pictures_of_the_themes() {
     css::set_backdrop(false, false);
 }
 
+/// The update offer and the release notes in every theme, dark and light.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
+async fn update_views_in_every_theme() {
+    for skin in [Skin::Glass, Skin::Spotify, Skin::Apple] {
+        let tag = match skin {
+            Skin::Glass => "glass",
+            Skin::Spotify => "spotify",
+            Skin::Apple => "apple",
+        };
+        for (appearance, mode) in [(Appearance::Dark, "dark"), (Appearance::Light, "light")] {
+            if skin != Skin::Apple && appearance == Appearance::Light {
+                continue;
+            }
+            let mut w = Walk::playing((1340, 844)).await;
+            w.app.0.set_skin(&mut w.host.ctx, skin);
+            w.desk().extra.appearance = appearance;
+            w.go(Route::home()).await;
+            w.desk().v.pane = Pane::None;
+            w.at(Vec2::ZERO);
+            w.desk().updater.preview_offer("0.2.2", 12_345_678);
+            w.frames(45);
+            w.host.settle(&mut w.app, 1.);
+            w.save(&format!("update-{tag}-{mode}"));
+            w.desk().updater = Default::default();
+            w.desk().news = Some(crate::updater::News::preview());
+            w.frames(45);
+            w.host.settle(&mut w.app, 1.);
+            w.save(&format!("news-{tag}-{mode}"));
+        }
+    }
+}
+
 /// The screenshots of the README: Home, the gallery of themes, their colors, their settings, an
 /// artist, the equalizer and the Music version. `LAB_OUT` receives `<name>.png`.
 #[tokio::test(flavor = "multi_thread")]
