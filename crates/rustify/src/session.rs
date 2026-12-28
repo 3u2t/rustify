@@ -465,6 +465,7 @@ impl Desk {
                 extra.private_session(),
             ),
             media: None,
+            window_title: String::new(),
             hotkeys: None,
             pace: Default::default(),
             jobs,
@@ -1689,6 +1690,12 @@ impl Desk {
             None => "Rustify".into(),
         };
         tray::status(&tip, a.is_playing());
+        let liked = a
+            .now_playing
+            .as_ref()
+            .filter(|t| t.uri.starts_with("spotify:track:") && t.narration.is_none())
+            .map(|t| self.saved(&t.uri));
+        tray::liked(liked);
     }
     /// On Wayland a covered window may get no draw callbacks. Process transport
     /// events without replacing the state used by the next frame's transition.
@@ -2624,8 +2631,17 @@ impl Desk {
             }
         }
     }
+    /// The name of the window: the song and artist while something plays, as Spotify shows it.
+    pub fn sync_window_title(&mut self, win: &Window) {
+        let title = window_title(self.audio.now_playing.as_ref());
+        if self.window_title != title {
+            win.set_title(&title);
+            self.window_title = title;
+        }
+    }
     pub fn windows(&mut self, win: Option<&Window>) {
         let Some(w) = win else { return };
+        self.sync_window_title(w);
         if self.extra.no_keys {
             self.media = None;
             self.v.media_tried = false
@@ -2652,9 +2668,34 @@ impl Desk {
     }
 }
 
+/// The name of the window: the song and artist while something plays, as Spotify shows it.
+fn window_title(track: Option<&Track>) -> String {
+    let app = user_data::OWN_NAME.unwrap_or(tr("Rustify"));
+    let Some(t) = track else { return app.into() };
+    let name = if t.title.is_empty() { tr("Untitled") } else { item_title(&t.uri, &t.title) };
+    let artists = t.artist_names.trim();
+    if artists.is_empty() { name.to_string() } else { format!("{name} - {artists}") }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{iso, merge_search_history, restore_for_account, same_folder, seek_target, RecentItem};
+    use super::{iso, merge_search_history, restore_for_account, same_folder, seek_target, window_title, RecentItem, Track, tr, user_data};
+
+    #[test]
+    fn the_window_title_names_the_song_and_artist_like_spotify() {
+        let track = Track {
+            uri: "spotify:track:0123456789abcdefghijkL".into(),
+            title: "deathmarrried".into(),
+            artist_names: "satn".into(),
+            ..Default::default()
+        };
+        assert_eq!(window_title(Some(&track)), "deathmarrried - satn");
+        let alone = Track { artist_names: " ".into(), ..track.clone() };
+        assert_eq!(window_title(Some(&alone)), "deathmarrried");
+        let unnamed = Track { title: String::new(), artist_names: "satn".into(), ..track };
+        assert_eq!(window_title(Some(&unnamed)), format!("{} - satn", tr("Untitled")));
+        assert_eq!(window_title(None), user_data::OWN_NAME.unwrap_or(tr("Rustify")));
+    }
 
     #[test]
     fn folders_differ_by_case_only_where_the_system_says_so() {

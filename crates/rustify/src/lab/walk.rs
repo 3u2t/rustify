@@ -5,7 +5,7 @@
 use super::*;
 pub(crate) mod audit;
 use crate::menus::Menu;
-use rustify_player::{EqBlend, FilterBlend, VolumeBlend};
+use rustify_player::{EqBlend, EqEffect, FilterBlend, VolumeBlend};
 use fixture::{BAD_EMPTY, BAD_ENDLESS, BAD_FIELDS, BAD_HUGE, BAD_OFFLINE};
 use rust_glass::{accessibility::{Node, Role}, headless::Headless, input::{Event as E, Modifiers}};
 
@@ -7814,8 +7814,18 @@ async fn themes_are_a_page() {
     css::set_theme(Default::default(), false);
     css::set_backdrop(false, false);
 }
-/// The pictures of the gallery: a playlist, Home, an artist and the lyrics in every theme. The Themes
-/// workflow publishes them. `LAB_OUT` gets `pictures/<theme>/<number>.jpg`.
+/// One JPEG of the theme in `LAB_OUT/pictures/<theme>/<number>.jpg`.
+fn save_theme_picture(w: &Walk, id: &str, n: usize) {
+    let folder = w.out.join("pictures").join(id);
+    std::fs::create_dir_all(&folder).unwrap();
+    let image = image::RgbaImage::from_raw(w.size.0, w.size.1, w.host.pixels()).expect("a full frame");
+    let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("{n}.jpg"))).unwrap());
+    image::DynamicImage::from(image).to_rgb8().write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 88)).unwrap();
+}
+
+/// The pictures of the gallery: a playlist, Home, an artist, the lyrics, the gallery of themes and
+/// their settings in every theme. The Themes workflow publishes them. `LAB_OUT` gets
+/// `pictures/<theme>/<number>.jpg`.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn pictures_of_the_themes() {
@@ -7839,6 +7849,7 @@ async fn pictures_of_the_themes() {
             views.push((Route::home(), Pane::None));
             w.desk().pages.insert(Route::Profile, Arc::new(Page::Profile(Default::default())));
         }
+        let count = views.len();
         for (n, (route, pane)) in views.into_iter().enumerate() {
             w.desk().extra.appearance = if n == 4 { Appearance::Light } else { Appearance::Dark };
             w.go(route.clone()).await;
@@ -7849,18 +7860,94 @@ async fn pictures_of_the_themes() {
             w.at(Vec2::ZERO);
             w.wait().await;
             w.host.settle(&mut w.app, 1.);
-            let folder = w.out.join("pictures").join(id);
-            std::fs::create_dir_all(&folder).unwrap();
-            let image = image::RgbaImage::from_raw(w.size.0, w.size.1, w.host.pixels()).expect("a full frame");
-            let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("{}.jpg", n + 1))).unwrap());
-            image::DynamicImage::from(image).to_rgb8().write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 88)).unwrap();
+            save_theme_picture(&w, id, n + 1);
             w.desk().v.pane = Pane::None;
         }
+        // The page where themes and color themes are chosen.
+        w.desk().extra.appearance = Appearance::Dark;
+        w.desk().themes.adjusting = false;
+        w.go(Route::Themes).await;
+        w.scroll_up().await;
+        w.at(Vec2::ZERO);
+        w.wait().await;
+        w.host.settle(&mut w.app, 1.);
+        save_theme_picture(&w, id, count + 1);
+        // The settings of the theme: corners, sizes and what belongs to the version.
+        w.adjust().await;
+        let (anchor, at) = if css::apple() { ("Corners of buttons", 260.) } else { ("Corners of the panels", 230.) };
+        w.scroll_to(anchor, at).await;
+        w.at(Vec2::ZERO);
+        w.wait().await;
+        w.host.settle(&mut w.app, 1.);
+        save_theme_picture(&w, id, count + 2);
         w.desk().extra.appearance = Default::default();
         if let Some(account) = account {
             w.desk().pages.insert(Route::Profile, account);
         }
     }
+    css::set_theme(Default::default(), false);
+    css::set_backdrop(false, false);
+}
+
+/// The screenshots of the README: Home, the gallery of themes, their colors, their settings, an
+/// artist, the equalizer and the Music version. `LAB_OUT` receives `<name>.png`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
+async fn screenshots_for_readme() {
+    let mut w = Walk::playing((1340, 844)).await;
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
+    w.desk().extra.appearance = Appearance::Dark;
+    w.desk().extra.set_color_theme(None);
+    w.desk().extra.theme_colors.clear();
+    w.desk().extra.theme_settings.clear();
+    w.desk().extra.shapes.clear();
+    css::set_backdrop(false, false);
+    w.desk().v.pane = Pane::None;
+    w.at(Vec2::ZERO);
+
+    w.go(Route::home()).await;
+    w.wait().await;
+    w.save("home");
+
+    w.go(Route::Themes).await;
+    w.scroll_up().await;
+    w.wait().await;
+    w.save("themes");
+
+    w.scroll_to("Colors", 150.).await;
+    w.at(Vec2::ZERO);
+    w.wait().await;
+    w.save("colors");
+
+    w.adjust().await;
+    w.scroll_to("Corners of the panels", 230.).await;
+    w.at(Vec2::ZERO);
+    w.wait().await;
+    w.save("appearance");
+
+    w.go(Route::item("spotify:artist:juno")).await;
+    w.desk().v.pane = Pane::None;
+    w.at(Vec2::ZERO);
+    w.wait().await;
+    w.save("artist");
+
+    w.desk().extra.eq_enabled = true;
+    w.desk().extra.eq_preset = EQ_CUSTOM;
+    w.desk().extra.eq_gains = [0., 0., -6., 0., 0., 0.];
+    w.desk().extra.eq_effect = EqEffect::Underwater.index() as u8;
+    w.go(Route::Settings).await;
+    w.scroll_to("Equalizer", 110.).await;
+    w.at(vec2(330., 40.));
+    w.wait().await;
+    w.save("equalizer");
+
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.go(Route::home()).await;
+    w.desk().v.pane = Pane::None;
+    w.at(Vec2::ZERO);
+    w.wait().await;
+    w.save("apple-music");
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
     css::set_theme(Default::default(), false);
     css::set_backdrop(false, false);
 }
