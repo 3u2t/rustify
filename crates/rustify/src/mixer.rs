@@ -275,7 +275,12 @@ pub fn mix_play(ui: &mut Ui, a: Rect, playing: bool, loading: bool) -> bool {
 }
 
 fn mix_button(ui: &mut Ui, a: Rect, on: bool) -> bool {
-    let (r, h) = hit(ui, "mix", a, tr("Mix"));
+    mix_pill(ui, "mix", a, tr("Mix"), tr("Mix"), 1., on)
+}
+
+/// The capsule with the bars and `Mix` in it, at `s` times the usual size.
+pub(crate) fn mix_pill(ui: &mut Ui, key: impl std::hash::Hash, a: Rect, label: &str, text: &str, s: f32, on: bool) -> bool {
+    let (r, h) = hit(ui, key, a, label);
     let b = PressEffect::update(ui.ctx, &r, 1.).rect;
     let mut p = ui.painter();
     p.fill(b, Corner::Capsule, Color::white(0.1 + 0.08 * h));
@@ -283,15 +288,15 @@ fn mix_button(ui: &mut Ui, a: Rect, on: bool) -> bool {
         picture::rim(&mut p, b, Corner::Capsule)
     }
     if on {
-        p.stroke(b.expand(1.), Corner::Capsule, 3., Color::white(0.14));
-        p.stroke(b.shrink(2.), Corner::Capsule, 2., Color::white(0.68));
+        p.stroke(b.expand(s), Corner::Capsule, 3. * s, Color::white(0.14));
+        p.stroke(b.shrink(2. * s), Corner::Capsule, 2. * s, Color::white(0.68));
     }
     for (dx, dy) in [(16., -2.), (21., 3.), (26., -4.)] {
-        let x = b.left() + dx;
-        p.line(vec2(x, b.center().y - 7.), vec2(x, b.center().y + 7.), 1.2, WHITE);
-        p.fill(Rect::from_center_size(vec2(x, b.center().y + dy), vec2(4., 2.)), 0.5, WHITE);
+        let x = b.left() + dx * s;
+        p.line(vec2(x, b.center().y - 7. * s), vec2(x, b.center().y + 7. * s), 1.2 * s, WHITE);
+        p.fill(Rect::from_center_size(vec2(x, b.center().y + dy * s), vec2(4. * s, 2. * s)), 0.5, WHITE);
     }
-    center(ui, sub(b, 23., 0., b.width() - 23., b.height()), tr("Mix"), 14., Weight::Semibold, WHITE);
+    center(ui, sub(b, 23. * s, 0., b.width() - 23. * s, b.height()), text, 14. * s, Weight::Semibold, WHITE);
     r.clicked()
 }
 

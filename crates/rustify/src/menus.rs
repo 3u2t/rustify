@@ -1300,7 +1300,7 @@ impl Desk {
                 if self.audio.now_playing.as_ref().is_some_and(|t| t.narration.is_none()) {
                     list.push(Entry::new(Icon::Music, tr("Song options"), Do::SongOptions))
                 }
-                if let Some(t) = self.movable() {
+                if let Some(t) = self.adjustable() {
                     let shift = self.extra.transpose.of(&t.uri);
                     let entry = Entry::new(Icon::Piano, tr("Key"), Do::Key);
                     list.push(if shift == 0 { entry } else { entry.hint(transpose::signed(shift)) });
@@ -2159,9 +2159,15 @@ impl Desk {
                         self.popup_from(ctx, Menu::track(t, None), self.v.menu_anchor)
                     }
                 }
+                Do::Key if self.remote_target().is_some() => {
+                    ctx.toast(Some(Icon::Info), tr("Not available while connected to this device"));
+                }
                 Do::Key => {
                     self.v.key_menu = transpose::SongMenu::from_more(self.v.more);
                     ctx.set_popup(Self::key_menu_id(), true)
+                }
+                Do::Tempo if self.remote_target().is_some() => {
+                    ctx.toast(Some(Icon::Info), tr("Not available while connected to this device"));
                 }
                 Do::Tempo => {
                     self.v.tempo_menu = transpose::SongMenu::from_more(self.v.more);

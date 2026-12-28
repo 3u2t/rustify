@@ -283,7 +283,7 @@ impl TempoBlock {
         }
     }
     /// With `live` the tempo and the key can be pressed. Returns which one was.
-    fn draw(&self, ui: &mut Ui, key: impl Hash, right: f32, outer: Rect, live: bool) -> Option<TempoPart> {
+    fn draw(&self, ui: &mut Ui, key: impl Hash, right: f32, outer: Rect, live: bool, remote: bool) -> Option<TempoPart> {
         let (bpm_a, key_a) = self.rects(outer, right);
         let first = bpm_a.or(key_a)?;
         let block = bpm_a.zip(key_a).map_or(first, |(a, b)| Rect {
@@ -306,8 +306,8 @@ impl TempoBlock {
             let grown = |a: Rect, up: f32, down: f32| Rect { min: a.min - vec2(4., up), max: a.max + vec2(4., down) };
             let gap = CHIP_GAP * 0.5;
             for (n, (part, a, menu, hint)) in [
-                (TempoPart::Bpm, bpm_a.map(|a| grown(a, 5., gap)), Desk::tempo_menu_id(), tr("Change the tempo")),
-                (TempoPart::Key, key_a.map(|a| grown(sub(a, -self.shift_w, 0., a.width() + self.shift_w, a.height()), gap, 5.)), Desk::key_menu_id(), tr("Change the key")),
+                (TempoPart::Bpm, bpm_a.map(|a| grown(a, 5., gap)), Desk::tempo_menu_id(), if remote { tr("Not available while connected to this device") } else { tr("Change the tempo") }),
+                (TempoPart::Key, key_a.map(|a| grown(sub(a, -self.shift_w, 0., a.width() + self.shift_w, a.height()), gap, 5.)), Desk::key_menu_id(), if remote { tr("Not available while connected to this device") } else { tr("Change the key") }),
             ]
             .into_iter()
             .enumerate()
@@ -343,6 +343,11 @@ impl TempoBlock {
         }
         pressed
     }
+}
+/// The pill of the Mix button next to repeat in the transport, `k` times its usual size.
+fn transport_mix_size(ui: &mut Ui, k: f32) -> Vec2 {
+    let text = ui.ctx.measure(tr("Mix"), 14. * k, Weight::Semibold).x;
+    vec2(text + 40. * k, 34. * k)
 }
 /// A narrower player puts the seek line on a row of its own.
 pub const SMALL_BAR: f32 = 640.;
@@ -699,7 +704,7 @@ impl Desk {
                 ui.clip = clip.intersect(outer);
                 if let Some((b, at)) = tempo_at {
                     ui.opacity = base * x;
-                    b.draw(ui, "tempo", at + 26. * (1. - x) * self.v.bar_sign, outer, false);
+                    b.draw(ui, "tempo", at + 26. * (1. - x) * self.v.bar_sign, outer, false, false);
                 }
                 let old_tempo = old.as_ref().and_then(|s| self.tempo(&s.uri).cloned());
                 let old_at = old.as_ref().zip(old_tempo).and_then(|(s, t)| {
@@ -710,7 +715,7 @@ impl Desk {
                 });
                 if let Some((b, at)) = old_at {
                     ui.opacity = base * (1. - x);
-                    b.draw(ui, ("tempo", "old"), at, outer, false);
+                    b.draw(ui, ("tempo", "old"), at, outer, false, false);
                 }
             }
             (ui.clip, ui.opacity) = (clip, base);
@@ -746,14 +751,19 @@ impl Desk {
         }
         ui.clip = clip.intersect(outer);
         if let Some((b, at)) = tempo_at {
-            let live = self.movable().is_some();
-            let pressed = b.draw(ui, "tempo", at, outer, live);
+            let live = self.adjustable().is_some();
+            let remote = self.remote_target().is_some();
+            let pressed = b.draw(ui, "tempo", at, outer, live, remote);
             let (bpm, chip) = b.rects(outer, at);
             for (part, rect, id, menu) in [(TempoPart::Bpm, bpm, Self::tempo_menu_id(), &mut self.v.tempo_menu), (TempoPart::Key, chip, Self::key_menu_id(), &mut self.v.key_menu)] {
                 let Some(rect) = rect.filter(|_| live) else { continue };
                 if pressed == Some(part) {
-                    menu.on_bar();
-                    ui.ctx.toggle_popup(id)
+                    if remote {
+                        ui.ctx.toast(Some(Icon::Info), tr("Not available while connected to this device"));
+                    } else {
+                        menu.on_bar();
+                        ui.ctx.toggle_popup(id)
+                    }
                 }
                 menu.follow(rect, Corner::Radius(4.))
             }
@@ -783,32 +793,33 @@ impl Desk {
         };
         let flat = css::spotify();
         let (shuffle, shuffles) = self.shuffle_look(true);
-        let mix_on = self.extra.global_mix.on;
         for (dx, i, label, on, shown) in [
             (-104f32, shuffle, shuffles, a.shuffle, !dj),
             (-54., Icon::Backward, tr("Previous"), false, true),
             (54., Icon::Forward, tr("Next"), false, true),
             (104., repeat, repeats, !dj && a.repeat != RepeatMode::Off, !dj || speaks),
-            (154., Icon::Crossfade, tr("Mix all songs"), mix_on, !dj),
         ] {
             let drawn = match i {
                 Icon::Backward if flat && !css::see_through() => Icon::SkipBack,
                 Icon::Forward if flat && !css::see_through() => Icon::SkipForward,
                 i => i,
             };
-            let b = Rect::from_center_size(mid + vec2(dx * k, 0.), Vec2::splat(38. * k));
-            if i == Icon::Crossfade {
-                self.v.mix_button = b;
-            }
-            if shown && icon(ui, dx as i32, b, drawn, label, on) {
+            if shown && icon(ui, dx as i32, Rect::from_center_size(mid + vec2(dx * k, 0.), Vec2::splat(38. * k)), drawn, label, on) {
                 match i {
                     Icon::Shuffle | Icon::SmartShuffle => self.toggle_shuffle_active(),
                     Icon::Backward => self.skip(-1),
                     Icon::Forward => self.skip(1),
                     Icon::Music => self.dj_skip_speech(ui.ctx),
-                    Icon::Crossfade => ui.ctx.toggle_popup(Self::mix_menu_id()),
                     _ => self.cycle_repeat_active(),
                 }
+            }
+        }
+        if !dj {
+            let size = transport_mix_size(ui, k);
+            let b = rect(mid.x + (123. + 4.) * k, mid.y - size.y * 0.5, size.x, size.y);
+            self.v.mix_button = b;
+            if mixer::mix_pill(ui, "mix-all", b, tr("Mix all songs"), tr("Mix"), k, self.extra.global_mix.on) {
+                ui.ctx.toggle_popup(Self::mix_menu_id())
             }
         }
     }
@@ -860,12 +871,14 @@ impl Desk {
         // The transport is in the middle, unless that leaves no room for a short track line.
         let track = 84.;
         let mid = (w * 0.5).max(track + 150. + 12. + mid_w * 0.5);
+        let k = 0.86;
         self.track_line_tempo(ui, sub(a, track, 20., mid - mid_w * 0.5 - 12. - track, 48.), 14.5, tempo.as_ref());
-        self.transport(ui, vec2(a.left() + mid, a.top() + 30.), 0.86);
+        self.transport(ui, vec2(a.left() + mid, a.top() + 30.), k);
         if !speaking {
             self.progress(ui, sub(a, mid - mid_w * 0.5, 47., mid_w, 32.));
         }
-        let (tools, spare) = Tool::fitting(w - 10. - mid - mid_w * 0.5 - 12., dj);
+        let transport_right = if dj { mid_w * 0.5 } else { ((123. + 4.) * k + transport_mix_size(ui, k).x).max(mid_w * 0.5) };
+        let (tools, spare) = Tool::fitting(w - 10. - mid - transport_right - 12., dj);
         let loud = tools.contains(&Tool::Volume);
         let mut x = w - 10.;
         for tool in Tool::FROM_THE_RIGHT.into_iter().filter(|t| tools.contains(t)) {
@@ -1004,16 +1017,28 @@ impl Desk {
             if audio.now_playing.as_ref().is_some_and(|t| t.narration.is_none()) && ui.add(MenuItem::new(tr("Song options")).icon(Icon::Music)).clicked() {
                 (close, song) = (true, true)
             }
-            if let Some(t) = self.movable() {
-                let shift = self.extra.transpose.of(&t.uri);
+            if let Some(t) = self.adjustable() {
+                let uri = t.uri.clone();
+                let remote = self.remote_target().is_some();
+                let shift = self.extra.transpose.of(&uri);
                 let shown = if shift == 0 { String::new() } else { transpose::signed(shift) };
                 if ui.add(MenuItem::new(tr("Key")).icon(Icon::Piano).shortcut(&shown)).clicked() {
-                    (close, key) = (true, true)
+                    if remote {
+                        ui.ctx.toast(Some(Icon::Info), tr("Not available while connected to this device"));
+                        close = true;
+                    } else {
+                        (close, key) = (true, true)
+                    }
                 }
-                let pace = self.extra.paces.of(&t.uri);
+                let pace = self.extra.paces.of(&uri);
                 let shown = if pace == 1. { String::new() } else { song_tempo::percent(pace) };
                 if ui.add(MenuItem::new(tr("Tempo")).icon(Icon::Metronome).shortcut(&shown)).clicked() {
-                    (close, tempo) = (true, true)
+                    if remote {
+                        ui.ctx.toast(Some(Icon::Info), tr("Not available while connected to this device"));
+                        close = true;
+                    } else {
+                        (close, tempo) = (true, true)
+                    }
                 }
             }
             if width < SMALL_BAR {
