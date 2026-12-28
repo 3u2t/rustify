@@ -2627,8 +2627,7 @@ impl Desk {
     }
     /// The name of the window: the song and artist while something plays, as Spotify shows it.
     pub fn sync_window_title(&mut self, win: &Window) {
-        let a = &self.audio;
-        let title = window_title(a.now_playing.as_ref().filter(|_| a.playing || a.paused));
+        let title = window_title(self.audio.now_playing.as_ref());
         if self.window_title != title {
             win.set_title(&title);
             self.window_title = title;

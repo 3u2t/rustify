@@ -39,12 +39,14 @@ const OFFICIAL: [(&str, Skin, &str); 3] = [
     ("apple-music", Skin::Apple, include_str!("../../../themes/apple-music.css")),
 ];
 /// Pictures of Apple Music for as long as the gallery has none of it. The test `pictures_of_the_themes` takes them.
-const MUSIC: [&[u8]; 5] = [
+const MUSIC: [&[u8]; 7] = [
     include_bytes!("../../../assets/themes/apple-music/1.jpg"),
     include_bytes!("../../../assets/themes/apple-music/2.jpg"),
     include_bytes!("../../../assets/themes/apple-music/3.jpg"),
     include_bytes!("../../../assets/themes/apple-music/4.jpg"),
     include_bytes!("../../../assets/themes/apple-music/5.jpg"),
+    include_bytes!("../../../assets/themes/apple-music/6.jpg"),
+    include_bytes!("../../../assets/themes/apple-music/7.jpg"),
 ];
 const BUNDLED: &str = "bundled:music/";
 /// The picture of Glongq, who made it, until the gallery has that too.
