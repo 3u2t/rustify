@@ -279,7 +279,7 @@ impl Desk {
             self.ensure(r)
         }
         let canvas = self.canvas_ready();
-        ScrollArea::new().id("about").fade(8., 22.).show(ui, |ui| {
+        panel_scroll(ui).id("about").fade(8., 22.).show(ui, |ui| {
             ui.spacing = 0.;
             let w = ui.available_width();
             if canvas {
