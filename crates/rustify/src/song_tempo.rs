@@ -101,7 +101,7 @@ impl Desk {
             let a = line(ui, 40.);
             text(ui, sub(a, 0., 0., a.width() - 60., 40.), tr("For all songs"), 14., Weight::Medium, WHITE);
             let r = ui.in_rect("all", sub(a, a.width() - 52., 6., 52., 28.), |ui| {
-                ui.enabled &= (unit == TempoUnit::Percent || bpm_now || every) && (pace != 1. || every);
+                ui.enabled &= (unit == TempoUnit::Percent || bpm_now || every) && (pace != 1. || every || bpm_now);
                 ui.add(Toggle::new(&mut all).scale(0.86).tint(accent_color()))
             });
             ui.ctx.access_label(r.id, tr("For all songs"));

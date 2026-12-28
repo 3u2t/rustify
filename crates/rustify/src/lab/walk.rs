@@ -8561,6 +8561,13 @@ async fn a_song_plays_at_another_tempo() {
         w.save(&format!("bpm-{tag}-0"));
         assert!(w.host.ctx.popup_open(Desk::tempo_menu_id()) && !w.host.ctx.popup_open(Desk::key_menu_id()));
         assert!(w.node(&MusicKey::camelot(&tempo.key).expect("a key").name()).is_none(), "no piano here");
+        // In BPM mode the recorded tempo can be the target for all songs right away.
+        w.click(tr("For all songs"));
+        w.wait().await;
+        assert_eq!(w.desk().extra.paces.all_bpm.map(|bpm| bpm.round()), Some(own));
+        w.click(tr("For all songs"));
+        w.wait().await;
+        assert_eq!(w.desk().extra.paces.all_bpm, None);
         for _ in 0..5 {
             w.click(tr("A little faster"));
         }
