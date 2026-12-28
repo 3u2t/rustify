@@ -99,10 +99,12 @@ impl Desk {
         let most = s.width() - 3. * gap - PAGE_MIN - edge_strip;
         // The panel opens in place of the strip.
         let side = if pane_mode { Some(self.side_width() + gap - edge_strip) } else { mix_editor.then_some(t.side + gap) };
-        let (edge, room) = self.fit_library(ctx, most, side);
+        let expand = shell::player_slide(ctx, self.v.expanded);
+        let full_page = mix_editor && mix_full >= 0.999;
+        // The big player and the full-page editor hide the library, so its edge must not stay active.
+        let (edge, room) = self.fit_library(ctx, most, side, self.v.expanded || full_page);
         let slide = |ctx: &mut Context, name: &str, on: bool| ctx.animate_bool(Id::new(name), on, SLIDE).clamp(0., 1.);
         let fold = slide(ctx, "library-fold", self.v.rail);
-        let expand = shell::player_slide(ctx, self.v.expanded);
 
         // The buttons of the window are in the line with the search. The big player has them in the strip above it.
         let line = if chrome::own_frame() { 0. } else { strip };
@@ -115,7 +117,6 @@ impl Desk {
         let covers = s.width() - RAIL - side_w - 4. * gap < PAGE_MIN;
         let side = Rect { min: vec2(s.right() - gap - side_w, lerp(top, strip + gap, expand)), max: vec2(s.right() - gap, lerp(bottom, s.bottom() - gap, expand)) };
         let place = self.mix_place(s, shelf.right(), (top, bottom), mix_t, mix_full);
-        let full_page = mix_editor && mix_full >= 0.999;
         let overlay = mix_editor && place.docked.left() - shelf.right() - 2. * gap < 310.;
         let right = if full_page || overlay {
             s.right()
@@ -140,9 +141,9 @@ impl Desk {
                     if fold > 0.5 { self.spotify_rail(ui) } else { self.spotify_shelf(ui) }
                 });
                 self.library_drop_target(ctx, shelf, corner());
-                self.library_edge(ctx, shelf, edge, room);
             }
         }
+        self.library_edge(ctx, shelf, edge, room);
         if !full_page {
             let search_body = matches!(&self.route, Route::Search(q) if !q.is_empty());
             let body = if css::spotify() && !search_body {
