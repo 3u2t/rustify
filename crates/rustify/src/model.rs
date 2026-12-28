@@ -835,8 +835,11 @@ pub struct Extras {
     /// What the listener changed about each theme, by the names in [`appearance::settings_of`]. Ask
     /// [`Extras::theme_switch`] and the like, which know what is usual.
     pub theme_settings: std::collections::BTreeMap<String, std::collections::BTreeMap<String, serde_json::Value>>,
-    /// Element color overrides shared by both interface versions.
+    /// Element color overrides of each theme, by the name of the theme.
     #[serde(default)]
+    pub palettes: std::collections::BTreeMap<String, crate::css::ThemeColors>,
+    /// Element color overrides before every theme kept its own. [`themes::convert`] moves them.
+    #[serde(default, skip_serializing)]
     pub colors: crate::css::ThemeColors,
     #[serde(skip_serializing)]
     pub glass: Option<glass::GlassStyle>,

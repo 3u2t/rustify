@@ -70,6 +70,18 @@ impl Extras {
             }
         }
     }
+    /// Colors chosen for the interface elements of the theme in use. Without any it keeps its own colors.
+    pub fn palette(&self) -> Option<&crate::css::ThemeColors> {
+        self.palettes.get(self.worn())
+    }
+    /// Changes the element colors of the theme in use. An empty set leaves them to the theme.
+    pub fn set_palette(&mut self, colors: crate::css::ThemeColors) {
+        if colors.is_empty() {
+            self.palettes.remove(self.worn());
+        } else {
+            self.palettes.insert(self.worn().into(), colors);
+        }
+    }
     fn theme_setting(&self, key: &str) -> Option<(&'static Kind, Option<&Value>)> {
         let setting = settings_of(self.skin.unwrap_or_default()).iter().find(|s| s.key == key)?;
         Some((&setting.kind, self.theme_settings.get(self.worn()).and_then(|all| all.get(key))))
