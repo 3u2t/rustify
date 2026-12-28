@@ -26,7 +26,7 @@ use rustify_core::{loudness::Levels, ApiClient, AudioCache, AuthSession, Loudnes
 const MAX_AUTO_SKIPS: u8 = 8;
 /// How long a track may take to deliver enough audio to start before it is
 /// reported as unplayable and skipped when the player chose it.
-const TRACK_LOAD_TIMEOUT: Duration = Duration::from_secs(20);
+const TRACK_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long before a blend the next song is fetched, and how long before its decoder starts.
 const BLEND_FETCH_MS: u64 = 20_000;
