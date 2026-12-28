@@ -524,6 +524,7 @@ impl App for Rustify {
     fn minimized_update(&mut self) {
         self.poll_auth();
         self.sync_tray_visibility();
+        let window = self.window.clone();
         if let Some(d) = &mut self.desk {
             let a = d.player.snapshot();
             d.poll_remote_ab_minimized(&a);
@@ -538,6 +539,9 @@ impl App for Rustify {
             d.sleep_poll(None);
             d.sync_discord();
             d.sync_tray();
+            if let Some(w) = window.as_deref() {
+                d.sync_window_title(w)
+            }
             d.drop_pictures()
         }
     }
@@ -592,7 +596,10 @@ impl App for Rustify {
         self.pump_tray(ctx);
         // A covered window gets no frames, and the next song still needs its transition.
         if let Some(d) = self.desk.as_mut() {
-            d.transport_woken()
+            d.transport_woken();
+            if let Some(w) = self.window.as_deref() {
+                d.sync_window_title(w)
+            }
         }
     }
     fn closed(&mut self) {
@@ -936,6 +943,8 @@ struct Desk {
     dj_access: Option<bool>,
     connect: connect::Receiver,
     media: Option<media::Media>,
+    /// What the window title last said, so it only changes when the song does.
+    window_title: String,
     hotkeys: Option<hotkeys::Hotkeys>,
     pace: pace::Pace,
     jobs: Jobs,
