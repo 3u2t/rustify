@@ -173,6 +173,13 @@ impl Rustify {
                         d.toggle()
                     }
                 }
+                tray::Command::ToggleLike => {
+                    if let Some(d) = self.desk.as_mut() {
+                        if let Some(t) = d.audio.now_playing.clone() {
+                            d.like(ctx, &t)
+                        }
+                    }
+                }
                 tray::Command::Next => {
                     if let Some(d) = self.desk.as_mut() {
                         d.skip(1)

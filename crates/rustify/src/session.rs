@@ -1690,6 +1690,12 @@ impl Desk {
             None => "Rustify".into(),
         };
         tray::status(&tip, a.is_playing());
+        let liked = a
+            .now_playing
+            .as_ref()
+            .filter(|t| t.uri.starts_with("spotify:track:") && t.narration.is_none())
+            .map(|t| self.saved(&t.uri));
+        tray::liked(liked);
     }
     /// On Wayland a covered window may get no draw callbacks. Process transport
     /// events without replacing the state used by the next frame's transition.
