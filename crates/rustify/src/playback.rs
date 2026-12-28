@@ -1203,11 +1203,7 @@ impl Desk {
                 return;
             }
             let t = &entry.item.track;
-            let hovered = ui
-                .ctx
-                .input
-                .pointer
-                .is_some_and(|p| b.contains(p) && ui.clip.contains(p));
+            let hovered = ui.pointer_in(b);
             let h = ui
                 .ctx
                 .animate_bool(ui.make_id((id, &entry.key, "hover")), hovered, Tuning::SNAP);

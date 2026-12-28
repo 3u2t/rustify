@@ -167,7 +167,7 @@ pub fn is_liked(uri: &str) -> bool {
 }
 /// The pointer is in the visible part of `a`, whichever widget there takes the press.
 fn inside(ui: &Ui, a: Rect) -> bool {
-    ui.ctx.input.pointer.is_some_and(|p| a.contains(p) && ui.clip.contains(p))
+    ui.pointer_in(a)
 }
 fn fallback(c: &Card) -> Icon {
     if is_liked(&c.uri) { Icon::Heart } else { Icon::Music }
