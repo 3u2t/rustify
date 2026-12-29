@@ -1,7 +1,7 @@
 //! Mix: songs of a playlist go over into each other in time. What the listener chooses is kept on
 //! this computer, by playlist and pair of songs; tempo, key and beats come from Spotify.
 use super::*;
-use rustify_core::mix::{plan, Beatmatch, FxStyle, Grid, LoopStyle, Preset, Song, Tempo, Transition};
+use rustify_core::mix::{plan, Beatmatch, FxStyle, Grid, LoopStyle, MixTransition, PlaylistMix, Preset, Song, Tempo, Transition};
 use rustify_player::{Blend, Curve, EqBlend, UpcomingSource};
 
 /// Height a transition takes under its song.
@@ -14,6 +14,8 @@ const RETRY: Duration = Duration::from_secs(30);
 #[serde(default)]
 pub struct Mix {
     pub on: bool,
+    /// The listener turned Mix on or off here, so Spotify's state no longer changes it.
+    pub chosen: bool,
     /// Transitions somebody chose, by [`pair`]. All others are automatic.
     pub pairs: HashMap<String, Transition>,
 }
@@ -303,6 +305,7 @@ impl Desk {
     }
     pub fn toggle_mix(&mut self, list: &str) {
         let m = self.extra.mixes.entry(list.into()).or_default();
+        m.chosen = true;
         m.on ^= true;
         let on = m.on;
         if on {
@@ -322,6 +325,14 @@ impl Desk {
             }
         }
         self.save()
+    }
+    /// Takes what Spotify knows of a playlist's Mix, keeping transitions chosen here.
+    pub(crate) fn apply_playlist_mix(&mut self, list: &str, mix: PlaylistMix) -> bool {
+        let changed = merge_playlist_mix(self.extra.mixes.entry(list.into()).or_default(), mix);
+        if changed {
+            self.save();
+        }
+        changed
     }
     pub fn tempo(&self, uri: &str) -> Option<&Tempo> {
         self.mixer.tempos.get(uri)
@@ -634,6 +645,22 @@ impl Desk {
         self.player.send(PlayerCommand::PreviewMix { songs, blend });
     }
 }
+/// Brings in Spotify's Mix state and transitions, leaving what was chosen here in place.
+fn merge_playlist_mix(m: &mut Mix, mix: PlaylistMix) -> bool {
+    let mut changed = false;
+    if mix.mixed && !m.chosen && !m.on {
+        m.on = true;
+        changed = true;
+    }
+    for t in mix.transitions {
+        let key = pair(&t.from, &t.to);
+        if !m.pairs.contains_key(&key) {
+            m.pairs.insert(key, t.transition);
+            changed = true;
+        }
+    }
+    changed
+}
 /// The song that plays, and the one a mixed playlist takes it into. A queued song or repeat wrapping
 /// to the first song gets its full duration. What autoplay brings after the last song goes on as the
 /// playlist did, unless shuffle has taken that out of its order.
@@ -668,6 +695,25 @@ fn a_mix_goes_on_into_autoplay() {
     assert!(next(Context(4), false) && next(Autoplay(0), false) && next(Autoplay(7), false));
     assert!(!next(Context(0), false), "repeat begins the list again");
     assert!(!next(UserQueue(0), false) && !next(Autoplay(0), true));
+}
+#[test]
+fn spotify_mix_brings_transitions_and_respects_local_choices() {
+    let mut m = Mix::default();
+    let remote = Transition { bars: 6, start_ms: [Some(1000), Some(250)], ..Default::default() };
+    let mix = PlaylistMix {
+        mixed: true,
+        transitions: vec![MixTransition { from: "spotify:track:a".into(), to: "spotify:track:b".into(), transition: remote }],
+    };
+    assert!(merge_playlist_mix(&mut m, mix.clone()));
+    assert!(m.on && m.pairs.contains_key("spotify:track:a spotify:track:b"));
+    let local = Transition { bars: 2, ..Default::default() };
+    m.pairs.insert("spotify:track:a spotify:track:b".into(), local);
+    assert!(!merge_playlist_mix(&mut m, mix));
+    assert_eq!(m.pairs["spotify:track:a spotify:track:b"], local);
+    m.on = false;
+    m.chosen = true;
+    assert!(!merge_playlist_mix(&mut m, PlaylistMix { mixed: true, transitions: vec![] }));
+    assert!(!m.on);
 }
 #[test]
 fn a_transition_is_named_by_what_it_does() {

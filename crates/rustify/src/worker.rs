@@ -43,6 +43,8 @@ pub enum Event {
     SearchMore(Route, SearchGroup, u64, Result<SearchData, &'static str>),
     Canvas(String, u64, Result<Option<canvas::CanvasInfo>, ()>),
     Movie(String, u64, Vec<Arc<Vec<u8>>>),
+    /// Spotify's Mix of a playlist: whether it is mixed there and its chosen transitions.
+    PlaylistMix(String, Result<rustify_core::mix::PlaylistMix, &'static str>),
     History(Option<Vec<RecentItem>>),
     /// The chips above the liked songs, and the tags of some of those songs.
     Moods(Vec<rustify_core::moods::Mood>),
@@ -512,6 +514,19 @@ impl Jobs {
     pub fn pick_cover(&self, playlist: String) {
         let j = self.clone();
         tokio::task::spawn_blocking(move || j.send(Event::PickedCover(playlist, native::pick_image())));
+    }
+    pub fn playlist_mix(&self, uri: String) {
+        #[cfg(feature = "lab")]
+        if lab::fixture::active() {
+            self.send(Event::PlaylistMix(uri, Err("fixture")));
+            return;
+        }
+        let j = self.clone();
+        tokio::spawn(async move {
+            let sp = SpClient::new(j.api.clone());
+            let mix = sp.playlist_mix(&uri).await.map_err(|_| "playlist mix");
+            j.send(Event::PlaylistMix(uri, mix));
+        });
     }
     pub fn export_tracks(
         &self,

@@ -2099,6 +2099,12 @@ impl Desk {
                     }
                 }
                 Event::Friends(request, result) => self.friends_loaded(request, result),
+                Event::PlaylistMix(uri, Ok(mix)) => {
+                    if self.apply_playlist_mix(&uri, mix) {
+                        ctx.request_repaint();
+                    }
+                }
+                Event::PlaylistMix(_, Err(_)) => (),
                 Event::DjAccess(value) => {
                     if let Some(allowed) = value {
                         self.set_dj_access(allowed);
@@ -2239,7 +2245,14 @@ impl Desk {
                                     c.from = from
                                 }
                             }
+                            let mix_sync = match p.as_ref() {
+                                Page::List(l) if l.uri.starts_with("spotify:playlist:") => Some(l.uri.clone()),
+                                _ => None,
+                            };
                             self.pages.insert(r, p);
+                            if let Some(uri) = mix_sync {
+                                self.jobs.playlist_mix(uri);
+                            }
                             if any {
                                 self.v.found = Default::default()
                             }

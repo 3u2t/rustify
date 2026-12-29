@@ -552,6 +552,20 @@ async fn main() {
             .await;
             result
         }
+        "playlist-mix" => {
+            let uri = args.get(1).map(String::as_str).unwrap_or_else(|| usage());
+            let sp = SpClient::new(api.clone());
+            let result: Result<(), rustify_core::SpotifyError> = async {
+                let mix = sp.playlist_mix(uri).await?;
+                println!("playlist-mix: mixed={} transitions={}", mix.mixed, mix.transitions.len());
+                for t in mix.transitions.iter().take(10) {
+                    println!("  {} -> {} start={:?} bars={}", t.from, t.to, t.transition.start_ms, t.transition.bars);
+                }
+                Ok(())
+            }
+            .await;
+            result
+        }
         "playlist-full" => {
             let uri = args.get(1).map(String::as_str).unwrap_or_else(|| usage());
             let sp = SpClient::new(api.clone());
