@@ -1579,7 +1579,8 @@ impl Desk {
         }
     }
     pub fn check_saved(&mut self, u: &str) {
-        if self.v.membership.contains_key(u) || self.pending.is_some() {
+        // `areEntitiesInLibrary` has no playlists: the library list carries them instead.
+        if u.starts_with("spotify:playlist:") || self.v.membership.contains_key(u) || self.pending.is_some() {
             return;
         }
         self.v.membership.insert(u.into(), self.saved(u));
@@ -2151,11 +2152,6 @@ impl Desk {
                                     | Page::Episode(_)
                             ) {
                                 self.check_saved(r.uri())
-                            }
-                            if let Page::List(l) = p.as_ref() {
-                                if l.owner != "You" && l.uri != LIKED {
-                                    self.check_saved(&l.uri)
-                                }
                             }
                             if let Page::Profile(user) = p.as_ref() {
                                 self.art.preload_avatar(ctx, &self.jobs, &user.avatar, self.extra.artwork);
