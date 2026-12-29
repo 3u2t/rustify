@@ -754,6 +754,7 @@ pub struct Extras {
     pub discord_migrated: bool,
     pub discord_source: DiscordSource,
     pub canvas: bool,
+    pub canvas_migrated: bool,
     pub reduce: bool,
     /// The library is folded to covers.
     pub compact: bool,
@@ -970,6 +971,16 @@ impl Extras {
         }
         self.discord_migrated = true;
         self.discord = true;
+        true
+    }
+    /// Canvas is on by default in every theme. Existing configs predate the marker and
+    /// migrate once; turning the switch off afterwards is preserved.
+    pub fn migrate_canvas_default(&mut self) -> bool {
+        if self.canvas_migrated {
+            return false;
+        }
+        self.canvas_migrated = true;
+        self.canvas = true;
         true
     }
     /// Keeps what was removed from the history out of it. The last 500 are remembered.
@@ -1656,6 +1667,22 @@ mod tests {
         let mut legacy: Extras = serde_json::from_str("{\"discord\":false}").unwrap();
         assert!(legacy.migrate_discord_default());
         assert!(legacy.discord);
+    }
+    #[test]
+    fn canvas_defaults_on_with_one_time_opt_out() {
+        let mut fresh = Extras::default();
+        assert!(!fresh.canvas_migrated && !fresh.canvas);
+        assert!(fresh.migrate_canvas_default());
+        assert!(fresh.canvas);
+        assert!(!fresh.migrate_canvas_default());
+        fresh.canvas = false;
+        let mut restored: Extras =
+            serde_json::from_slice(&serde_json::to_vec(&fresh).unwrap()).unwrap();
+        assert!(!restored.migrate_canvas_default());
+        assert!(!restored.canvas);
+        let mut legacy: Extras = serde_json::from_str("{\"canvas\":false}").unwrap();
+        assert!(legacy.migrate_canvas_default());
+        assert!(legacy.canvas);
     }
     #[test]
     fn discord_shows_one_activity_at_a_time() {

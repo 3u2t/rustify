@@ -69,7 +69,7 @@ fn slide_at(t: f32, over: f32) -> f32 {
     if t < wait + run { ((t - wait) * 40.).clamp(0., over) } else { over - ((t - 2. * wait - run) * 40.).clamp(0., over) }
 }
 /// One line that runs under a soft edge, and moves while the pointer is on it.
-fn sliding_text(ui: &mut Ui, key: &str, a: Rect, s: &str, size: f32) {
+fn sliding_text(ui: &mut Ui, key: &str, a: Rect, s: &str, size: f32, on_picture: bool) {
     let l = ui.layout_text(s, &TextStyle::new(size).weight(Weight::Bold));
     let y = (a.center().y - l.size.y * 0.5).round();
     let over = l.size.x - a.width();
@@ -91,7 +91,7 @@ fn sliding_text(ui: &mut Ui, key: &str, a: Rect, s: &str, size: f32) {
     ui.ctx.set(id, (since, x));
     let clip = ui.clip;
     ui.clip = clip.intersect(a);
-    if css::apple() || css::see_through() {
+    if css::apple() || css::see_through() || on_picture {
         // Nothing can be painted over the end of it on glass.
         let was = ui.mask;
         let soft = Feather { left: 16. * (x / 16.).min(1.), right: 16., ..Feather::default() };
@@ -117,6 +117,10 @@ fn on_menu(ui: &Ui, b: Rect) -> bool {
     ui.ctx.input.pointer.is_some_and(|p| row_menu(b).contains(p))
 }
 
+/// How tall the Canvas behind the Now Playing view is on a panel `w` wide and `h` high.
+fn now_hero_height(w: f32, h: f32) -> f32 {
+    (w * 1.28).min((h * 0.88).max(96.)).min(h)
+}
 /// Whether the pointer is on this part of the panel, eased.
 fn side_hover(ui: &mut Ui, id: &str, a: Rect) -> f32 {
     let on = ui.enabled && ui.pointer_in(a);
@@ -228,8 +232,13 @@ impl Desk {
             return;
         }
         if pane == Pane::Details {
-            self.now_head(ui, a, head);
-            ui.in_rect("now", body, |ui| self.now_playing_view(ui));
+            self.now_backdrop(ui, a);
+            if self.canvas_ready() {
+                on_color(ui, |ui| self.now_head(ui, a, head));
+            } else {
+                self.now_head(ui, a, head);
+            }
+            ui.in_rect("now", body, |ui| self.now_playing_view(ui, HEAD));
             return;
         }
         if icon(ui, "close", Rect::from_center_size(vec2(a.right() - 26., head.center().y), Vec2::splat(28.)), Icon::Close, tr("Close panel"), false) {
@@ -424,8 +433,30 @@ impl Desk {
     pub fn song_view(&mut self, ui: &mut Ui) {
         const HIGH: f32 = 46.;
         let a = ui.available();
-        self.now_head(ui, a, sub(a, PAD, (HIGH - HEAD) * 0.5, a.width() - 2. * PAD, HEAD));
-        ui.in_rect("now", Rect { min: vec2(a.left(), a.top() + HIGH), max: a.max }, |ui| self.now_playing_view(ui))
+        self.now_backdrop(ui, a);
+        let head = sub(a, PAD, (HIGH - HEAD) * 0.5, a.width() - 2. * PAD, HEAD);
+        if self.canvas_ready() {
+            on_color(ui, |ui| self.now_head(ui, a, head));
+        } else {
+            self.now_head(ui, a, head);
+        }
+        ui.in_rect("now", Rect { min: vec2(a.left(), a.top() + HIGH), max: a.max }, |ui| self.now_playing_view(ui, HIGH))
+    }
+    /// The Canvas filling the top of the Now Playing panel behind its content.
+    fn now_backdrop(&mut self, ui: &mut Ui, a: Rect) {
+        if !self.canvas_ready() {
+            return;
+        }
+        let h = now_hero_height(a.width(), a.height());
+        let scrolled: f32 = ui.ctx.try_get(Id::new("now-scroll")).unwrap_or(0.);
+        let hero = rect(a.left(), a.top() - scrolled, a.width(), h);
+        let feather = Feather { bottom: h * 0.11, ..Default::default() };
+        self.movie.draw_with(ui, hero, 0., self.audio.is_playing(), feather);
+        let mask = ui.painter().add_mask(hero, 0., false, feather);
+        ui.painter().with_mask(mask, |p| {
+            p.gradient(hero, 0., Color::black(0.), Color::black(0.72), vec2(0., 1.));
+            p.gradient(rect(hero.left(), hero.top(), hero.width(), 96.), 0., Color::black(0.5), Color::black(0.), vec2(0., 1.));
+        });
     }
 
     /// Where the music comes from. The pointer on the panel brings the buttons. In the Apple Music version
@@ -468,7 +499,7 @@ impl Desk {
         }
         ui.opacity = before
     }
-    fn now_playing_view(&mut self, ui: &mut Ui) {
+    fn now_playing_view(&mut self, ui: &mut Ui, top: f32) {
         let Some(song) = self.audio.now_playing.clone() else {
             state(ui, Icon::Music, tr("Nothing playing"), tr("Details appear when a song plays"), None);
             return;
@@ -485,54 +516,51 @@ impl Desk {
         let hover: f32 = ui.ctx.try_get::<rust_glass::animation::Spring>(Id::new("side-hover")).map_or(0., |s| s.value.clamp(0., 1.));
         let view = ui.available_width();
         let page = ui.make_id("scroll");
+        let canvas = self.canvas_ready();
+        let hero_h = now_hero_height(view, ui.available().height() + top);
+        let scrolled = rust_glass::widgets::scroll::scroll_position(ui, "scroll").y;
+        ui.ctx.set(Id::new("now-scroll"), scrolled);
         ScrollArea::new().id("scroll").content_width(view - 2. * PAD).fade(4., 12.).show(ui, |ui| {
             ui.spacing = 0.;
             let w = ui.available_width();
-            let a = row(ui, w);
-            self.now_art(ui, a);
-            if css::apple() {
-                // The buttons for the big player are above it and on the lyrics.
-                let name = song.album.as_ref().map_or(song.title.clone(), |al| al.name.clone());
-                let r = hit(ui, "source-cover", a, &name).0;
-                // Also for a press while another menu is open.
-                self.v.right_targets.push((a.intersect(ui.clip), Menu::Short(Box::new(song.clone()), None)));
-                if r.clicked() {
-                    self.open_own(ui.ctx, &song)
-                } else if r.secondary_clicked {
-                    self.popup(ui.ctx, Menu::Short(Box::new(song.clone()), None))
+            if canvas {
+                let a = row(ui, (hero_h - top - 24. - 87.).max(0.));
+                if css::apple() {
+                    let name = song.album.as_ref().map_or(song.title.clone(), |al| al.name.clone());
+                    let r = hit(ui, "source-cover", a, &name).0;
+                    self.v.right_targets.push((a.intersect(ui.clip), Menu::Short(Box::new(song.clone()), None)));
+                    if r.clicked() {
+                        self.open_own(ui.ctx, &song)
+                    } else if r.secondary_clicked {
+                        self.popup(ui.ctx, Menu::Short(Box::new(song.clone()), None))
+                    }
+                } else if hit(ui, "show", a, tr("Expand player")).0.clicked() {
+                    self.expand_player()
                 }
-            } else if hit(ui, "show", a, tr("Expand player")).0.clicked() {
-                self.expand_player()
-            }
-            let a = row(ui, 87.);
-            let title = if song.title.is_empty() { tr("Untitled") } else { item_title(&song.uri, &song.title) };
-            let line = sub(a, 0., 12., w - lerp(38., 70., if catalog { hover } else { 0. }), 32.);
-            sliding_text(ui, "title", line, title, 21.6);
-            if css::apple() {
-                // It leads to the album of the song, as the cover does. The line above the cover leads to
-                // where the song plays from.
-                let wide = ui.ctx.measure(title, 21.6, Weight::Bold).x.min(line.width());
-                let b = sub(line, 0., 0., wide, 32.);
-                let (r, h) = hit(ui, "source-title", b, title);
-                self.v.right_targets.push((b.intersect(ui.clip), Menu::Short(Box::new(song.clone()), None)));
-                ui.painter().fill(sub(line, 0., 29., wide, 1.), 0., text_color().fade(h));
-                if r.clicked() {
-                    self.open_own(ui.ctx, &song)
-                } else if r.secondary_clicked {
-                    self.popup(ui.ctx, Menu::Short(Box::new(song.clone()), None))
+            } else {
+                let a = row(ui, w);
+                self.now_art(ui, a);
+                if css::apple() {
+                    // The buttons for the big player are above it and on the lyrics.
+                    let name = song.album.as_ref().map_or(song.title.clone(), |al| al.name.clone());
+                    let r = hit(ui, "source-cover", a, &name).0;
+                    // Also for a press while another menu is open.
+                    self.v.right_targets.push((a.intersect(ui.clip), Menu::Short(Box::new(song.clone()), None)));
+                    if r.clicked() {
+                        self.open_own(ui.ctx, &song)
+                    } else if r.secondary_clicked {
+                        self.popup(ui.ctx, Menu::Short(Box::new(song.clone()), None))
+                    }
+                } else if hit(ui, "show", a, tr("Expand player")).0.clicked() {
+                    self.expand_player()
                 }
             }
-            self.artist_line(ui, ui.make_id("by"), sub(a, 0., 43., w - 76., 18.), &song, SMALL);
-            let place = |x: f32| Rect::from_center_size(vec2(a.right() - x, a.top() + 38.6), Vec2::splat(30.));
-            if catalog && hover > 0.01 {
-                let before = ui.opacity;
-                ui.opacity *= hover;
-                if icon(ui, "share", place(43.6), Icon::Share, tr("Share"), false) {
-                    menus::copy(ui.ctx, &song.uri)
-                }
-                ui.opacity = before
+            if canvas {
+                on_color(ui, |ui| self.now_song_block(ui, &song, catalog, hover, true));
+                ui.space(14.);
+            } else {
+                self.now_song_block(ui, &song, catalog, hover, false);
             }
-            self.heart_spotify(ui, "like", place(11.), &song, 1.);
             if css::apple() {
                 self.lyrics_card(ui, &song, page);
                 let a = row(ui, apple::PILLS);
@@ -556,6 +584,39 @@ impl Desk {
                 ui.space(GAP)
             }
         })
+    }
+    /// The title, artists and buttons of the song that plays, at the top of the Now Playing view.
+    fn now_song_block(&mut self, ui: &mut Ui, song: &Track, catalog: bool, hover: f32, on_picture: bool) {
+        let w = ui.available_width();
+        let a = row(ui, 87.);
+        let title = if song.title.is_empty() { tr("Untitled") } else { item_title(&song.uri, &song.title) };
+        let line = sub(a, 0., 12., w - lerp(38., 70., if catalog { hover } else { 0. }), 32.);
+        sliding_text(ui, "title", line, title, 21.6, on_picture);
+        if css::apple() {
+            // It leads to the album of the song, as the cover does. The line above the cover leads to
+            // where the song plays from.
+            let wide = ui.ctx.measure(title, 21.6, Weight::Bold).x.min(line.width());
+            let b = sub(line, 0., 0., wide, 32.);
+            let (r, h) = hit(ui, "source-title", b, title);
+            self.v.right_targets.push((b.intersect(ui.clip), Menu::Short(Box::new(song.clone()), None)));
+            ui.painter().fill(sub(line, 0., 29., wide, 1.), 0., text_color().fade(h));
+            if r.clicked() {
+                self.open_own(ui.ctx, song)
+            } else if r.secondary_clicked {
+                self.popup(ui.ctx, Menu::Short(Box::new(song.clone()), None))
+            }
+        }
+        self.artist_line(ui, ui.make_id("by"), sub(a, 0., 43., w - 76., 18.), song, SMALL);
+        let place = |x: f32| Rect::from_center_size(vec2(a.right() - x, a.top() + 38.6), Vec2::splat(30.));
+        if catalog && hover > 0.01 {
+            let before = ui.opacity;
+            ui.opacity *= hover;
+            if icon(ui, "share", place(43.6), Icon::Share, tr("Share"), false) {
+                menus::copy(ui.ctx, &song.uri)
+            }
+            ui.opacity = before
+        }
+        self.heart_spotify(ui, "like", place(11.), song, 1.);
     }
     /// A few lines of the lyrics, which go along with the song. A button makes the card taller. The wheel
     /// moves the `page` below it as long as it is small.

@@ -9688,3 +9688,87 @@ async fn a_theme_puts_a_picture_behind_the_window() {
     }
     css::set_theme(Default::default(), false);
 }
+
+/// The Canvas fills the cover of each theme, and the plain cover comes back without one.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
+async fn canvas_views() {
+    fn frames() -> Vec<Arc<Vec<u8>>> {
+        let (w, h) = (crate::worker::VW as usize, crate::worker::VH as usize);
+        let mut f = vec![0u8; w * h * 3 / 2];
+        for y in 0..h {
+            for x in 0..w {
+                let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+                let (dx, dy) = (u - 0.5, v - 0.38);
+                f[y * w + x] = if dx * dx + dy * dy < 0.1 { 235 } else { (24. + 200. * v + 16. * u) as u8 };
+            }
+        }
+        for y in 0..h / 2 {
+            for x in 0..w / 2 {
+                let i = w * h + y * w + x * 2;
+                f[i] = (90. + 120. * x as f32 / (w / 2) as f32) as u8;
+                f[i + 1] = (200. - 110. * y as f32 / (h / 2) as f32) as u8;
+            }
+        }
+        vec![Arc::new(f)]
+    }
+    let mut w = Walk::new((1496, 939)).await;
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.play("water", 1, 74_000, true).await;
+    w.go(list("m_road")).await;
+    w.desk().extra.canvas = true;
+    w.desk().v.pane = Pane::Details;
+    w.wait().await;
+    w.save("canvas-spotify-off");
+    assert!(!w.desk().canvas_ready());
+    let uri = w.desk().audio.now_playing.as_ref().unwrap().uri.clone();
+    let now = w.host.ctx.time;
+    {
+        let d = w.desk();
+        d.movie.uri = uri;
+        d.movie.available = Some(true);
+        d.movie.frames = frames();
+        d.movie.start = 0.;
+        d.movie.last_visible = now;
+    }
+    w.frames(4);
+    assert!(w.desk().canvas_ready());
+    w.save("canvas-spotify-on");
+    w.at(vec2(1240., 500.));
+    w.events(&[E::Scroll(vec2(0., -220.))]);
+    w.wait().await;
+    w.save("canvas-spotify-scrolled");
+
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
+    w.desk().v.pane = Pane::Details;
+    w.desk().v.expanded = false;
+    w.wait().await;
+    assert!(w.desk().canvas_ready());
+    w.save("canvas-glass-on");
+    w.desk().movie.frames.clear();
+    w.frames(2);
+    assert!(!w.desk().canvas_ready());
+    w.save("canvas-glass-off");
+    w.desk().movie.frames = frames();
+    w.desk().movie.start = 0.;
+    w.desk().v.expanded = true;
+    w.frames(40);
+    assert!(w.desk().canvas_ready());
+    w.save("canvas-glass-stage");
+    w.desk().v.expanded = false;
+
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.desk().v.pane = Pane::Details;
+    w.wait().await;
+    assert!(w.desk().canvas_ready());
+    w.save("canvas-apple-details");
+    w.desk().v.expanded = true;
+    w.frames(40);
+    w.save("canvas-apple-stage");
+    w.desk().v.expanded = false;
+    w.desk().extra.set_theme_setting("spotify-player", Some(true.into()));
+    w.desk().v.pane = Pane::Queue;
+    w.wait().await;
+    assert!(w.desk().canvas_ready());
+    w.save("canvas-apple-song");
+}

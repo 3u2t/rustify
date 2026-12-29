@@ -186,13 +186,16 @@ impl Desk {
             }
         })
     }
+    /// Whether the current song has a Canvas loaded and switched on.
+    pub fn canvas_ready(&self) -> bool {
+        self.extra.canvas
+            && !self.movie.frames.is_empty()
+            && self.audio.now_playing.as_ref().is_some_and(|t| t.uri == self.movie.uri)
+    }
     /// The Canvas of the current track when it has one and it is wanted, otherwise its cover.
     pub fn now_art(&mut self, ui: &mut Ui, a: Rect) {
-        let video = self.extra.canvas && !self.movie.frames.is_empty() && self.audio.now_playing.as_ref().is_some_and(|t| t.uri == self.movie.uri);
-        if video {
-            let clip = Rect::from_center_size(a.center(), vec2(a.height() * worker::VW as f32 / worker::VH as f32, a.height()));
-            ui.painter().shadow(clip, 30., 25., Color::black(0.48));
-            self.movie.draw(ui, clip, 30., self.audio.is_playing())
+        if self.canvas_ready() {
+            self.movie.draw(ui, a, cover_radius(a.width()), self.audio.is_playing())
         } else {
             self.now_cover(ui, a)
         }
@@ -275,27 +278,32 @@ impl Desk {
         if let Some(r) = &lead {
             self.ensure(r)
         }
+        let canvas = self.canvas_ready();
         ScrollArea::new().id("about").fade(8., 22.).show(ui, |ui| {
             ui.spacing = 0.;
             let w = ui.available_width();
-            let a = row(ui, w);
-            self.now_art(ui, a);
-            if hit(ui, "show", a, tr("Expand player")).0.clicked() {
-                self.expand_player()
-            }
-            ui.space(16.);
-            let l = clamp(ui, if song.title.is_empty() { tr("Untitled") } else { &song.title }, 20., Weight::Bold, w - 40., 2);
-            let a = row(ui, l.size.y);
-            ui.painter().text(a.min, &l, WHITE);
-            self.heart(ui, "like", sub(a, w - 34., a.height() * 0.5 - 17., 34., 34.), &song, 1.);
-            let a = row(ui, 24.);
-            let a = if song.explicit {
-                explicit_badge(ui, sub(a, 0., 0., 17., a.height()));
-                sub(a, 24., 0., (a.width() - 24.).max(0.), a.height())
+            if canvas {
+                self.details_canvas(ui, &song, w);
             } else {
-                a
-            };
-            self.artist_line(ui, ui.make_id("by"), a, &song, 14.);
+                let a = row(ui, w);
+                self.now_art(ui, a);
+                if hit(ui, "show", a, tr("Expand player")).0.clicked() {
+                    self.expand_player()
+                }
+                ui.space(16.);
+                let l = clamp(ui, if song.title.is_empty() { tr("Untitled") } else { &song.title }, 20., Weight::Bold, w - 40., 2);
+                let a = row(ui, l.size.y);
+                ui.painter().text(a.min, &l, WHITE);
+                self.heart(ui, "like", sub(a, w - 34., a.height() * 0.5 - 17., 34., 34.), &song, 1.);
+                let a = row(ui, 24.);
+                let a = if song.explicit {
+                    explicit_badge(ui, sub(a, 0., 0., 17., a.height()));
+                    sub(a, 24., 0., (a.width() - 24.).max(0.), a.height())
+                } else {
+                    a
+                };
+                self.artist_line(ui, ui.make_id("by"), a, &song, 14.);
+            }
             if let Some(Page::Artist(p)) = lead.and_then(|r| self.pages.get(&r).cloned()).as_deref() {
                 self.about(ui, p)
             }
@@ -325,6 +333,57 @@ impl Desk {
             }
             ui.space(12.)
         })
+    }
+    /// The top of the song details with a Canvas: the video fills the cover, and the title, artists
+    /// and heart lie over it. In the glass theme they sit in a rounded glass card.
+    fn details_canvas(&mut self, ui: &mut Ui, song: &Track, w: f32) {
+        let a = row(ui, w);
+        let radius = cover_radius(w);
+        let glass = !css::apple();
+        self.movie.draw(ui, a, radius, self.audio.is_playing());
+        let shade = if glass { 0.42 } else { 0.78 };
+        let low = rect(a.left(), a.top() + a.height() * 0.42, a.width(), a.height() * 0.58);
+        let mask = ui.painter().add_mask(a, Corner::Radius(radius), false, Default::default());
+        ui.painter().with_mask(mask, |p| p.gradient(low, 0., Color::black(0.), Color::black(shade), vec2(0., 1.)));
+        if hit(ui, "show", a, tr("Expand player")).0.clicked() {
+            self.expand_player()
+        }
+        let inner = 14.;
+        let heart = 34.;
+        let pad = 12.;
+        let title = if song.title.is_empty() { tr("Untitled") } else { item_title(&song.uri, &song.title) };
+        let block_w = if glass { w - 2. * pad } else { w };
+        let l = clamp(ui, title, 20., Weight::Bold, (block_w - 2. * inner - heart - 6.).max(48.), 2);
+        let (x, right, top, card) = if glass {
+            let h = inner + l.size.y + 3. + 22. + inner;
+            let c = rect(a.left() + pad, a.bottom() - pad - h, block_w, h);
+            (c.left() + inner, c.right() - inner, c.top() + inner, Some(c))
+        } else {
+            let h = l.size.y + 3. + 22.;
+            (a.left() + inner, a.right() - inner, a.bottom() - inner - h, None)
+        };
+        let (ink, dim) = if let Some(c) = card {
+            let mut g = Glass::new(c, Corner::Radius(18.), Material { shadow: 0.2, ..ui.ctx.theme.regular });
+            let back = ui.ctx.prepare_glass(ui.make_id("canvas-card"), &mut g, true);
+            ui.painter().glass(&g);
+            (back.surface().text_color(), back.surface().secondary_color())
+        } else {
+            (WHITE, MUTED)
+        };
+        let artist_y = top + l.size.y + 3.;
+        let heart_at = rect(right - heart, top + 4., heart, heart);
+        on_color(ui, |ui| {
+            ui.painter().text(vec2(x.round(), top.round()), &l, ink);
+            let row = rect(x, artist_y, right - x, 22.);
+            let row = if song.explicit {
+                let pad = explicit_badge(ui, sub(row, 0., 0., 17., row.height()));
+                sub(row, pad, 0., (row.width() - pad).max(0.), row.height())
+            } else {
+                row
+            };
+            self.artist_line_in(ui, ui.make_id("by"), row, song, 14., Weight::Regular, dim);
+            self.heart(ui, "like", heart_at, song, 1.);
+        });
     }
     fn about(&mut self, ui: &mut Ui, p: &ArtistPage) {
         ui.space(24.);

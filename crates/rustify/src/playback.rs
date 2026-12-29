@@ -165,6 +165,10 @@ impl Movie {
         }
     }
     pub fn draw(&mut self, ui: &mut Ui, a: Rect, corner: f32, playing: bool) {
+        self.draw_with(ui, a, corner, playing, Default::default())
+    }
+    /// Draws the video to fill `a`, cropping it rather than stretching it, with `feather` fading its edges.
+    pub fn draw_with(&mut self, ui: &mut Ui, a: Rect, corner: f32, playing: bool, feather: rust_glass::paint::Feather) {
         if self.frames.is_empty() {
             return;
         }
@@ -188,9 +192,18 @@ impl Movie {
             self.last = idx
         }
         if let Some(id) = self.tex {
+            // The stream is portrait; crop the longer side to fill the target without stretching it.
+            let (want, have) = (a.width() / a.height().max(1.), VW as f32 / VH as f32);
+            let uv = if want > have {
+                let h = have / want;
+                Rect { min: vec2(0., (1. - h) * 0.5), max: vec2(1., 1. - (1. - h) * 0.5) }
+            } else {
+                let w = want / have;
+                Rect { min: vec2((1. - w) * 0.5, 0.), max: vec2(1. - (1. - w) * 0.5, 1.) }
+            };
             let mut p = ui.painter();
-            let mask = p.add_mask(a, corner, false, Default::default());
-            p.with_mask(mask, |p| p.video_nv12(a, id, VW, VH))
+            let mask = p.add_mask(a, corner, false, feather);
+            p.with_mask(mask, |p| p.video_nv12_uv(a, id, uv, VW, VH))
         }
     }
 }

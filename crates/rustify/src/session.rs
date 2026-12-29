@@ -369,6 +369,7 @@ impl Desk {
         }
         themes::convert(&mut extra);
         let discord_migrated = extra.migrate_discord_default();
+        let canvas_migrated = extra.migrate_canvas_default();
         let search_history_migrated = !extra.search_history_v2;
         if search_history_migrated {
             extra.local_recent.clear();
@@ -503,7 +504,7 @@ impl Desk {
             lab: Default::default(),
         };
         d.v.connect = d.connect.snapshot();
-        if language_first || discord_migrated || new_id || search_history_migrated {
+        if language_first || discord_migrated || canvas_migrated || new_id || search_history_migrated {
             d.save();
         }
         if !cfg!(test) {
@@ -2598,7 +2599,8 @@ impl Desk {
         }
         let can_canvas =
             cfg!(windows) && uri.starts_with("spotify:track:") && !ctx.software_renderer();
-        let panel = (self.v.pane == Pane::Details || self.v.expanded)
+        let song_sheet = self.v.pane == Pane::Queue && self.song_first();
+        let visible = (self.v.pane == Pane::Details || song_sheet || self.v.expanded && self.v.stage.mode == 0)
             && !ctx.software_renderer()
             && !uri.is_empty();
         // Look up Canvas metadata as soon as a track starts, so opening Now Playing does not
@@ -2613,7 +2615,6 @@ impl Desk {
             let token = self.movie.next_token();
             self.movie.meta_task = Some(self.jobs.canvas_meta(uri.to_owned(), token));
         }
-        let visible = panel && (self.v.pane == Pane::Details || self.v.stage.mode == 0);
         if !visible || !self.extra.canvas {
             // Let the closing animation finish and avoid decoding again on a quick reopen.
             if !self.extra.canvas || ctx.time - self.movie.last_visible > 1. {
