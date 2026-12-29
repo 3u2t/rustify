@@ -346,6 +346,8 @@ pub enum PlayerCommand {
     PlayUpcoming(usize),
     /// Moves a track within the user queue, context order or autoplay tail.
     MoveUpcoming { from: usize, to: usize },
+    /// Removes an item of the user queue at this index of the published `upcoming` snapshot.
+    RemoveUpcoming(usize),
     AppendDj { revision: u64, tracks: Vec<Track> },
     SkipDjSpeech(bool),
     /// How fast podcasts are played.
@@ -560,6 +562,10 @@ impl Player {
 
     pub fn move_upcoming(&self, from: usize, to: usize) {
         self.send(PlayerCommand::MoveUpcoming { from, to });
+    }
+
+    pub fn remove_upcoming(&self, index: usize) {
+        self.send(PlayerCommand::RemoveUpcoming(index));
     }
 
     pub fn stop(&self) {
@@ -1289,6 +1295,19 @@ impl QueueModel {
             }
             _ => false,
         }
+    }
+
+    /// Drops one song of the user queue. Context and autoplay songs stay.
+    pub fn remove_upcoming(&mut self, upcoming_index: usize) -> bool {
+        let items = self.upcoming(usize::MAX);
+        let Some(UpcomingItem { source: UpcomingSource::UserQueue(i), .. }) = items.get(upcoming_index) else {
+            return false;
+        };
+        if *i >= self.up_next.len() {
+            return false;
+        }
+        self.up_next.remove(*i);
+        true
     }
 
     /// Selects an item from the current upcoming snapshot by index.
@@ -2702,6 +2721,12 @@ impl Engine {
                     self.publish();
                 }
             }
+            PlayerCommand::RemoveUpcoming(i) => {
+                if self.queue.remove_upcoming(i) {
+                    self.sync_queue_state();
+                    self.publish();
+                }
+            }
             PlayerCommand::Stop => {
                 self.pending = None;
                 self.defer_seek(None, false);
@@ -3635,6 +3660,27 @@ mod tests {
         assert!(q.smart && !q.is_pick("spotify:track:x0"));
         assert_eq!(titles(&q).len(), 9);
         assert!(q.wants_picks());
+    }
+
+    #[test]
+    fn remove_upcoming_drops_only_user_queue_items() {
+        let mut q = QueueModel::new();
+        q.set_context("ctx".into(), "c".into(), vec![track("a"), track("b"), track("c")], 0);
+        q.add_to_queue(track("u1"));
+        q.add_to_queue(track("u2"));
+        q.append_autoplay(vec![track("x")]);
+        let titles = |q: &QueueModel| q.upcoming(usize::MAX).into_iter().map(|u| u.track.title).collect::<Vec<_>>();
+        assert_eq!(titles(&q), ["u1", "u2", "b", "c", "x"]);
+        assert!(q.remove_upcoming(1));
+        assert_eq!(titles(&q), ["u1", "b", "c", "x"]);
+        assert!(!q.remove_upcoming(1), "context");
+        assert!(!q.remove_upcoming(3), "autoplay");
+        assert!(!q.remove_upcoming(9), "out of range");
+        assert_eq!(titles(&q), ["u1", "b", "c", "x"]);
+        assert!(q.remove_upcoming(0));
+        assert!(!q.remove_upcoming(0), "context");
+        assert_eq!(titles(&q), ["b", "c", "x"]);
+        assert!(q.up_next.is_empty());
     }
 
     #[test]
