@@ -283,13 +283,10 @@ pub(crate) fn mix_pill(ui: &mut Ui, key: impl std::hash::Hash, a: Rect, label: &
     let (r, h) = hit(ui, key, a, label);
     let b = PressEffect::update(ui.ctx, &r, 1.).rect;
     let mut p = ui.painter();
-    p.fill(b, Corner::Capsule, Color::white(0.1 + 0.08 * h));
+    let fill = if on { accent_color().fade(0.24 + 0.08 * h) } else { Color::white(0.1 + 0.08 * h) };
+    p.fill(b, Corner::Capsule, fill);
     if !on {
         picture::rim(&mut p, b, Corner::Capsule)
-    }
-    if on {
-        p.stroke(b.expand(s), Corner::Capsule, 3. * s, Color::white(0.14));
-        p.stroke(b.shrink(2. * s), Corner::Capsule, 2. * s, Color::white(0.68));
     }
     for (dx, dy) in [(16., -2.), (21., 3.), (26., -4.)] {
         let x = b.left() + dx * s;
