@@ -1675,20 +1675,12 @@ impl Desk {
     }
     pub fn check_saved(&mut self, u: &str) {
         // `areEntitiesInLibrary` has no playlists: the library list carries them instead.
-        if u.starts_with("spotify:playlist:") || self.v.membership.contains_key(u) || self.pending.is_some() {
+        if u.starts_with("spotify:playlist:") {
             return;
         }
-        self.v.membership.insert(u.into(), self.saved(u));
-        let j = self.jobs.clone();
-        let rev = self.v.revision;
-        let u = u.to_string();
-        tokio::spawn(async move {
-            if let Ok(data) = actions::are_in_library(&j.api, std::slice::from_ref(&u)).await {
-                if let Some((_, saved)) = data.first() {
-                    j.send(Event::Saved(u, rev, *saved))
-                }
-            }
-        });
+        if self.v.begin_membership(u) {
+            self.jobs.check_saved(u.into());
+        }
     }
     pub fn scan(&mut self) {
         if !self.v.scanning {
@@ -2204,11 +2196,7 @@ impl Desk {
                         self.set_dj_access(allowed);
                     }
                 }
-                Event::Saved(u, rev, value) => {
-                    if rev == self.v.revision {
-                        self.v.membership.insert(u, value);
-                    }
-                }
+                Event::Saved(u, value) => self.v.finish_membership(u, value),
                 Event::SearchMore(r, group, offset, result) => {
                     let key = (r, group);
                     self.v.search_loading.remove(&key);
