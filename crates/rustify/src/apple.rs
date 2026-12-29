@@ -2772,7 +2772,7 @@ impl Desk {
                 (false, true) => tr("Saved"),
                 (false, false) => tr("Save"),
             };
-            if round(ui, "save", vec2(x, mid), 36., if saved { Icon::Check } else { Icon::Plus }, label, false) {
+            if round(ui, "save", vec2(x, mid), 36., if saved { Icon::Check } else { Icon::Plus }, label, saved) {
                 let item = LibraryItem { name: name.into(), uri: uri.into(), kind, art: h.art.clone(), ..Default::default() };
                 self.change(ui.ctx, Change::Save(item, !saved))
             }
@@ -2860,7 +2860,7 @@ impl Desk {
         }
         let mut at = vec2(c.left() + wide + 30., c.center().y);
         let saved = self.saved(&e.uri);
-        if round(ui, "save", at, 36., if saved { Icon::Check } else { Icon::Plus }, if saved { tr("Saved") } else { tr("Save") }, false) {
+        if round(ui, "save", at, 36., if saved { Icon::Check } else { Icon::Plus }, if saved { tr("Saved") } else { tr("Save") }, saved) {
             self.like(ui.ctx, &t)
         }
         at.x += STEP;
@@ -4299,7 +4299,7 @@ impl Desk {
             self.popup(ui.ctx, self.card_target(c))
         }
         let saved = self.saved(&c.uri);
-        if saves && round(ui, ("record-save", &c.uri), vec2(b.right() - 81., mid), 25., if saved { Icon::Check } else { Icon::Plus }, if saved { tr("Saved") } else { tr("Save") }, false) {
+        if saves && round(ui, ("record-save", &c.uri), vec2(b.right() - 81., mid), 25., if saved { Icon::Check } else { Icon::Plus }, if saved { tr("Saved") } else { tr("Save") }, saved) {
             let item = LibraryItem { name: c.title.clone(), uri: c.uri.clone(), kind: LibraryKind::Album, art: c.art.clone(), ..Default::default() };
             self.change(ui.ctx, Change::Save(item, !saved))
         }

@@ -963,7 +963,7 @@ impl Desk {
                 follow_w = w;
                 pressed
             } else if words {
-                pill(ui, "save", mid(x, save_w, 36.), label, Some(i), false)
+                pill(ui, "save", mid(x, save_w, 36.), label, Some(i), saved)
             } else {
                 icon(ui, "save", mid(x, side, side), i, label, saved)
             };
