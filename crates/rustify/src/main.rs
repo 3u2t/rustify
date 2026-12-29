@@ -962,6 +962,14 @@ fn larger_monitors_get_a_larger_interface() {
 fn main() {
     native::tune_allocator();
     let _ = i18n::init_for_launch();
+    if std::env::var_os("RUST_GLASS_STARTUP_TRACE").is_none() {
+        let path = user_data::data_dir().join("gpu-startup.log");
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&path, "");
+        std::env::set_var("RUST_GLASS_STARTUP_TRACE", &path);
+    }
     if let Err(error) = run_app() {
         report_startup_error(&error);
     }

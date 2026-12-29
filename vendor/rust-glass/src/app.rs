@@ -581,6 +581,7 @@ impl<A: App> Host<A> {
     }
 
     fn graphics(&mut self, window: &Arc<Window>) -> Result<Graphics, String> {
+        crate::gpu::trace("graphics start");
         let o = &self.options;
         let open = |instance: wgpu::Instance, software: bool| {
             let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
@@ -681,6 +682,7 @@ impl<A: App> Host<A> {
         };
         let renderer = (!cpu).then(|| Renderer::new(&gpu, format, scene_alpha));
         let raster = cpu.then(crate::raster::Raster::default);
+        crate::gpu::trace(&format!("graphics ready: {}", gpu.describe()));
         log::info!("rendering on {}", gpu.describe());
         self.ctx.graphics = format!("{}, {:?}, {:?}, driver {} {}", info.name, info.device_type, info.backend, info.driver, info.driver_info).trim_end().trim_end_matches(", driver").into();
         Ok(Graphics { gpu, surface, config, renderer, raster, corner, #[cfg(target_os = "macos")] split })

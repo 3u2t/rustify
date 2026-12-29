@@ -1103,11 +1103,23 @@ pub struct Renderer {
     pub corner: f32,
 }
 
+pub(crate) fn trace(line: &str) {
+    let Some(path) = std::env::var_os("RUST_GLASS_STARTUP_TRACE") else { return };
+    use std::io::Write;
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{line}");
+        let _ = file.flush();
+    }
+}
+
 fn shader(device: &wgpu::Device, label: &str, src: String) -> wgpu::ShaderModule {
-    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+    trace(&format!("shader {label}"));
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
         source: wgpu::ShaderSource::Wgsl(src.into()),
-    })
+    });
+    trace(&format!("shader {label} ok"));
+    module
 }
 
 /// The shaders that draw.
@@ -1147,7 +1159,8 @@ fn pipe(
     format: wgpu::TextureFormat,
     blend: Option<wgpu::BlendState>,
 ) -> wgpu::RenderPipeline {
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    trace(&format!("pipeline {label}"));
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(layout),
         vertex: wgpu::VertexState {
@@ -1176,7 +1189,9 @@ fn pipe(
         }),
         multiview_mask: None,
         cache: None,
-    })
+    });
+    trace(&format!("pipeline {label} ok"));
+    pipeline
 }
 
 /// The pipelines that draw into the scene, whose format they have: shapes, soft images, the clear
@@ -1302,6 +1317,7 @@ impl Renderer {
         );
         let present_pipe =
             pipe(&device, "present", &layouts[2], &shaders.blur, ("vs", "present"), TriangleList, output, None);
+        trace("pipeline stats");
         let stats_pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("stats"),
             layout: Some(&pipe_layout(&device, &[&stats_layout])),
@@ -1310,6 +1326,7 @@ impl Renderer {
             compilation_options: Default::default(),
             cache: None,
         });
+        trace("pipeline stats ok");
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("linear"),
