@@ -69,6 +69,7 @@ impl Walk {
         assert!(fixture::active(), "set RUSTIFY_FIXTURE, or this test would sign in for real");
         // The same look as `Rustify::setup`.
         host.ctx.theme.dark = true;
+        host.ctx.clear_color = Color::hex(0x080714).alpha(1.);
         host.ctx.theme.accent = ACCENT;
         host.ctx.theme.body_size = 15.;
         host.ctx.theme.scroll_bars = false;

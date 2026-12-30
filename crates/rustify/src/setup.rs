@@ -351,6 +351,7 @@ impl App for Setup {
     }
     fn setup(&mut self, ctx: &mut Context) {
         ctx.theme.dark = true;
+        ctx.clear_color = Color::hex(0x080714).alpha(1.);
         ctx.theme.body_size = 15.;
         ctx.theme.scroll_bars = false;
         ctx.theme.control_height = 40.;
