@@ -176,6 +176,8 @@ pub struct Options {
     pub app_id: String,
     /// Initial size in points. The window is made smaller if the screen is.
     pub size: (f32, f32),
+    /// Outer position in desktop pixels to reopen the window at. `None` centers it on its monitor.
+    pub position: Option<(i32, i32)>,
     /// Smallest size in points.
     pub min_size: (f32, f32),
     /// Wait for the display refresh before showing a frame.
@@ -204,6 +206,7 @@ impl Default for Options {
             title: "rust-glass".into(),
             app_id: String::new(),
             size: (1180.0, 780.0),
+            position: None,
             min_size: (480.0, 360.0),
             vsync: true,
             low_power: !cfg!(windows),
@@ -538,6 +541,10 @@ impl<A: App> Host<A> {
             .with_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)))
             // Shown after the first frame, so there is no flash.
             .with_visible(false);
+        let attrs = match o.position {
+            Some((x, y)) => attrs.with_position(PhysicalPosition::new(x, y)),
+            None => attrs,
+        };
         #[cfg(target_os = "linux")]
         let attrs = winit::platform::wayland::WindowAttributesExtWayland::with_name(attrs, &o.app_id, &o.app_id);
         let attrs = match &o.icon {
@@ -566,7 +573,7 @@ impl<A: App> Host<A> {
         let window = Arc::new(el.create_window(attrs).map_err(|e| e.to_string())?);
         // Must exist before the window is shown.
         let access = accesskit_winit::Adapter::with_event_loop_proxy(el, &window, self.proxy.clone());
-        fit_on_screen(&window);
+        fit_on_screen(&window, o.position.is_some());
         Ok((window, access))
     }
 
@@ -1652,9 +1659,23 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
     }
 }
 
-/// Center the window on its monitor, smaller if it would not fit.
-fn fit_on_screen(window: &Window) {
-    let Some(m) = window.current_monitor().or_else(|| window.primary_monitor()) else { return };
+/// Center the window on its monitor, or keep a restored position on the monitor it belongs to,
+/// smaller if it would not fit.
+fn fit_on_screen(window: &Window, placed: bool) {
+    let saved = placed.then(|| window.outer_position().ok().map(|p| (p.x, p.y))).flatten();
+    let monitors: Vec<_> = window.available_monitors().collect();
+    let monitor_at = |x: i32, y: i32| {
+        monitors.iter().find(|m| {
+            let (p, s) = (m.position(), m.size());
+            x >= p.x && x < p.x + s.width as i32 && y >= p.y && y < p.y + s.height as i32
+        })
+    };
+    let m = saved
+        .and_then(|(x, y)| monitor_at(x + 32, y + 32).cloned())
+        .or_else(|| window.current_monitor())
+        .or_else(|| window.primary_monitor())
+        .or_else(|| monitors.first().cloned());
+    let Some(m) = m else { return };
     let (area, at) = (m.size(), m.position());
     // Room for a taskbar or dock and the title bar.
     let reserve = (96.0 * m.scale_factor()) as u32;
@@ -1664,9 +1685,21 @@ fn fit_on_screen(window: &Window) {
     if (w, h) != (size.width, size.height) {
         let _ = window.request_inner_size(PhysicalSize::new(w, h));
     }
-    let x = at.x + (area.width.saturating_sub(w) / 2) as i32;
-    let y = at.y + (area.height.saturating_sub(h + reserve / 2) / 3) as i32;
-    window.set_outer_position(PhysicalPosition::new(x, y));
+    if let Some((x, y)) = saved {
+        // Keep the restored window whole on that monitor, clear of a taskbar at the bottom.
+        let outer = window.outer_size();
+        let right = at.x + area.width as i32;
+        let bottom = at.y + area.height.saturating_sub(reserve) as i32;
+        let nx = x.clamp(at.x, (right - outer.width as i32).max(at.x));
+        let ny = y.clamp(at.y, (bottom - outer.height as i32).max(at.y));
+        if (nx, ny) != (x, y) {
+            window.set_outer_position(PhysicalPosition::new(nx, ny));
+        }
+    } else {
+        let x = at.x + (area.width.saturating_sub(w) / 2) as i32;
+        let y = at.y + (area.height.saturating_sub(h + reserve / 2) / 3) as i32;
+        window.set_outer_position(PhysicalPosition::new(x, y));
+    }
 }
 
 #[cfg(target_os = "windows")]

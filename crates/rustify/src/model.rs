@@ -782,6 +782,12 @@ pub struct Extras {
     pub artists_width: f32,
     /// Width the listener gave the library. 0 is the usual one.
     pub library_width: f32,
+    /// Inner size of the main window in points, saved when it closes.
+    #[serde(default)]
+    pub window_size: Option<[f32; 2]>,
+    /// Outer top-left of the main window in screen pixels, saved with its size.
+    #[serde(default)]
+    pub window_pos: Option<[i32; 2]>,
     /// From before every theme had settings of its own, like `plain`, `theme_background` and `glass`.
     /// [`themes::convert`] puts them there.
     #[serde(skip_serializing)]
