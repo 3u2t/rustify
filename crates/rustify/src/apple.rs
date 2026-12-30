@@ -2602,8 +2602,8 @@ impl Desk {
         let step = (far / 2.5).min(72.);
         self.transport_apple(ui, [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map(|n| m + vec2(n * step, 0.)), [43., 35., 18.], 0.92);
     }
-    /// The heart that keeps a song, `size` points high, as much as `shown` says while it is not kept. On
-    /// a line that is picked it has the color of what else is written there.
+    /// The plus or check that keeps a song, `size` points high, as much as `shown` says while it is
+    /// not kept. On a line that is picked it has the color of what else is written there.
     #[allow(clippy::too_many_arguments)]
     pub fn heart_apple(&mut self, ui: &mut Ui, key: impl Hash, a: Rect, t: &Track, shown: f32, size: f32, color: Option<Color>, sparks: bool) {
         if local_files::is_local_uri(&t.uri) || t.narration.is_some() {
@@ -2612,7 +2612,7 @@ impl Desk {
         let on = self.saved(&t.uri);
         let (r, h) = hit(ui, key, a, if on { tr("Remove from Liked Songs") } else { tr("Add to Liked Songs") });
         let c = if on { color.unwrap_or_else(accent_color) } else { color.unwrap_or_else(|| muted_color().lerp(text_color(), h)).fade(shown.max(h)) };
-        let i = if on { Icon::Heart } else { Icon::HeartOutline };
+        let i = if on { Icon::CheckCircle } else { Icon::PlusCircle };
         if !sparks::draw(ui, r.id, a.center(), size, i, c, color.unwrap_or_else(accent_color)) {
             ui.painter().icon(a.center(), size, i, c)
         }

@@ -2638,6 +2638,7 @@ impl Desk {
             self.like(ui.ctx, t)
         }
     }
+    /// Every theme marks a liked song with a plus or a check inside a circle, as Spotify does.
     pub fn heart(&mut self, ui: &mut Ui, key: impl Hash, a: Rect, t: &Track, shown: f32) {
         if local_files::is_local_uri(&t.uri) || t.narration.is_some() {
             return;
@@ -2645,17 +2646,7 @@ impl Desk {
         if css::apple() {
             return self.heart_apple(ui, key, a, t, shown, 15., None, true);
         }
-        if css::spotify() {
-            return self.heart_spotify(ui, key, a, t, shown);
-        }
-        let on = self.saved(&t.uri);
-        let (r, h) = hit(ui, key, a, if on { tr("Remove from Liked Songs") } else { tr("Add to Liked Songs") });
-        let c = if on { PINK.fade(0.86 + 0.14 * h) } else { muted_color().lerp(WHITE, h).fade(shown.max(h)) };
-        let d = press(ui, &r);
-        ui.painter().icon(a.center(), 17. + h * 1.5 - d * 3., Icon::Heart, c);
-        if r.clicked() {
-            self.like(ui.ctx, t)
-        }
+        self.heart_spotify(ui, key, a, t, shown);
     }
     /// Artist names as links. Returns whether one of them took a right click.
     pub fn artist_line(&mut self, ui: &mut Ui, id: Id, a: Rect, t: &Track, size: f32) -> bool {
