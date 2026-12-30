@@ -9778,10 +9778,21 @@ async fn a_theme_puts_a_picture_behind_the_window() {
     css::set_theme(Default::default(), false);
 }
 
-/// The Canvas fills the cover of each theme, and the plain cover comes back without one.
+/// The Canvas fills the panel behind the song; without it the square cover comes back.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs RUSTIFY_FIXTURE and a GPU"]
 async fn canvas_views() {
+    fn preview(w: &Walk) -> Rect {
+        let art = w.host.ctx.access_nodes().iter().find(|n| n.label == "Expand player" && n.rect.width() > 200. && n.rect.left() > 1000.).unwrap().rect;
+        let lyrics = w.node("Lyrics preview").expect("the synchronized preview").rect;
+        let about = w.node("About the artist").expect("the artist below the preview").rect;
+        assert!((lyrics.left() - art.left() - 14.4).abs() < 1.);
+        assert!((art.right() - lyrics.right() - 14.4).abs() < 1.);
+        assert!((lyrics.top() - art.bottom() - 87.).abs() < 1.);
+        assert!((about.top() - lyrics.bottom() - 14.4).abs() < 1.);
+        assert!(about.height() < 130., "compact artist portrait");
+        lyrics
+    }
     fn frames() -> Vec<Arc<Vec<u8>>> {
         let (w, h) = (crate::worker::VW as usize, crate::worker::VH as usize);
         let mut f = vec![0u8; w * h * 3 / 2];
@@ -9823,17 +9834,24 @@ async fn canvas_views() {
     w.frames(4);
     assert!(w.desk().canvas_ready());
     w.save("canvas-spotify-on");
-    w.at(vec2(1240., 500.));
+    let lyrics = preview(&w);
+    w.at(lyrics.center());
     w.events(&[E::Scroll(vec2(0., -220.))]);
     w.wait().await;
     w.save("canvas-spotify-scrolled");
+    assert!(w.node("Lyrics preview").unwrap().rect.top() < lyrics.top() - 100., "scroll the panel over the preview");
 
+    w.at(Vec2::ZERO);
     w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
     w.desk().v.pane = Pane::Details;
     w.desk().v.expanded = false;
     w.wait().await;
     assert!(w.desk().canvas_ready());
     w.save("canvas-glass-on");
+    preview(&w);
+    w.click("Lyrics preview");
+    assert!(w.desk().v.pane == Pane::Lyrics);
+    w.desk().v.pane = Pane::Details;
     w.desk().movie.frames.clear();
     w.frames(2);
     assert!(!w.desk().canvas_ready());

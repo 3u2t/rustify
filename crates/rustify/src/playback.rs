@@ -165,10 +165,10 @@ impl Movie {
         }
     }
     pub fn draw(&mut self, ui: &mut Ui, a: Rect, corner: f32, playing: bool) {
-        self.draw_with(ui, a, corner, playing, Default::default())
+        self.draw_with(ui, a, corner, playing, 0.5)
     }
-    /// Draws the video to fill `a`, cropping it rather than stretching it, with `feather` fading its edges.
-    pub fn draw_with(&mut self, ui: &mut Ui, a: Rect, corner: f32, playing: bool, feather: rust_glass::paint::Feather) {
+    /// Vertical alignment of the portrait crop: 0 keeps the top, 0.5 centers the frame.
+    pub fn draw_with(&mut self, ui: &mut Ui, a: Rect, corner: f32, playing: bool, align_y: f32) {
         if self.frames.is_empty() {
             return;
         }
@@ -192,19 +192,21 @@ impl Movie {
             self.last = idx
         }
         if let Some(id) = self.tex {
-            // The stream is portrait; crop the longer side to fill the target without stretching it.
-            let (want, have) = (a.width() / a.height().max(1.), VW as f32 / VH as f32);
-            let uv = if want > have {
-                let h = have / want;
-                Rect { min: vec2(0., (1. - h) * 0.5), max: vec2(1., 1. - (1. - h) * 0.5) }
-            } else {
-                let w = want / have;
-                Rect { min: vec2((1. - w) * 0.5, 0.), max: vec2(1. - (1. - w) * 0.5, 1.) }
-            };
+            let uv = canvas_uv(a, align_y);
             let mut p = ui.painter();
-            let mask = p.add_mask(a, corner, false, feather);
+            let mask = p.add_mask(a, corner, false, Default::default());
             p.with_mask(mask, |p| p.video_nv12_uv(a, id, uv, VW, VH))
         }
+    }
+}
+fn canvas_uv(a: Rect, align_y: f32) -> Rect {
+    let (want, have) = (a.width() / a.height().max(1.), VW as f32 / VH as f32);
+    if want > have {
+        let h = have / want;
+        rect(0., (1. - h) * align_y, 1., h)
+    } else {
+        let w = want / have;
+        rect((1. - w) * 0.5, 0., w, 1.)
     }
 }
 fn displayed_progress(position_ms: u64, duration_ms: u64, seek: Option<f32>) -> f32 {
@@ -1135,10 +1137,14 @@ impl Desk {
         }
     }
     /// The column on the right: queue, lyrics, song details, devices, audio output.
-    pub fn inspector(&mut self, ui: &mut Ui) {
+    pub fn inspector(&mut self, ui: &mut Ui, panel: Rect) {
         ui.spacing = 12.;
         let pane = self.v.last_pane;
         let a = row(ui, 36.);
+        // Paint the Canvas under the glass tabs, keeping them available while scrolling.
+        if pane == Pane::Details {
+            self.now_panel(ui, panel, a.bottom() + ui.spacing - panel.top());
+        }
         let tabs = [Pane::Queue, Pane::Lyrics, Pane::Details];
         let w = a.width() - 44.;
         if let Some(at) = tabs.iter().position(|p| *p == pane) {
@@ -1164,7 +1170,7 @@ impl Desk {
         }
         match pane {
             Pane::Queue => self.queue(ui),
-            Pane::Details => self.details(ui),
+            Pane::Details => (),
             Pane::Connect => self.connect_pane(ui),
             Pane::AudioOutput => self.devices(ui),
             _ => match self.audio.now_playing.clone() {
@@ -1443,6 +1449,14 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn canvas_fills_the_panel_from_the_top_without_stretching() {
+        let panel = rect(0., 0., 420., 547.);
+        let uv = canvas_uv(panel, 0.);
+        assert_eq!((uv.left(), uv.right(), uv.top()), (0., 1., 0.));
+        assert!((uv.height() * VH as f32 * panel.width() / VW as f32 - panel.height()).abs() < 0.01);
+        assert_eq!(canvas_uv(panel, 0.5).center(), vec2(0.5, 0.5));
+    }
     #[test]
     fn lyric_boundaries() {
         let mut l = lyrics::Lyrics::default();

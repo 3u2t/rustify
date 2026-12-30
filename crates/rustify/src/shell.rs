@@ -427,7 +427,7 @@ impl Desk {
             Panel::new("inspector", inspector).padding(16.).corner(t.radius).show(ctx, |ui| {
                 let opacity = ui.opacity;
                 ui.opacity = opacity * lang_alpha;
-                self.inspector(ui);
+                self.inspector(ui, inspector.snap(ui.ctx.pixels_per_point));
                 ui.opacity = opacity;
             });
         }
