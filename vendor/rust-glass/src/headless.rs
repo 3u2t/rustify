@@ -239,6 +239,37 @@ mod tests {
         }
     }
 
+    /// Glass over an opaque page shows the page, not the clear color kept for a see-through window.
+    #[test]
+    #[ignore = "requires a graphics adapter"]
+    fn glass_over_an_opaque_page_ignores_the_clear_color() {
+        struct Page;
+        impl App for Page {
+            fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+                let screen = ctx.screen;
+                ctx.background().fill(screen, 0., Color::hex(0x101010));
+                let mut g = Glass::new(
+                    Rect::from_min_size(vec2(20., 20.), vec2(120., 80.)),
+                    16.,
+                    Material { blur: 8., ..ctx.theme.regular },
+                );
+                ctx.prepare_glass(Id::new("pane"), &mut g, false);
+                ctx.background().glass(&g)
+            }
+        }
+        let mut host = Headless::new(160, 120, 1.).unwrap();
+        host.ctx.theme.dark = true;
+        host.ctx.clear_color = Color::hex(0xff00ff).alpha(1.);
+        for _ in 0..30 {
+            host.step(&mut Page, 0.016, &[]);
+        }
+        let px = host.pixels();
+        let i = ((60 * 160 + 80) * 4) as usize;
+        let (r, g, b) = (px[i], px[i + 1], px[i + 2]);
+        assert!(r < 100 && b < 100, "glass took the clear color: {r} {g} {b}");
+        assert!(g + 12 >= r && g + 12 >= b, "glass should be neutral: {r} {g} {b}");
+    }
+
     /// A page that scrolls below glass, over layers as large as the window that seldom change.
     #[test]
     #[ignore = "requires a graphics adapter"]

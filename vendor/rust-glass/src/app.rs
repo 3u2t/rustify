@@ -176,6 +176,8 @@ pub struct Options {
     pub app_id: String,
     /// Initial size in points. The window is made smaller if the screen is.
     pub size: (f32, f32),
+    /// Outer position in desktop pixels to reopen the window at. `None` centers it on its monitor.
+    pub position: Option<(i32, i32)>,
     /// Smallest size in points.
     pub min_size: (f32, f32),
     /// Wait for the display refresh before showing a frame.
@@ -204,6 +206,7 @@ impl Default for Options {
             title: "rust-glass".into(),
             app_id: String::new(),
             size: (1180.0, 780.0),
+            position: None,
             min_size: (480.0, 360.0),
             vsync: true,
             low_power: !cfg!(windows),
@@ -350,6 +353,21 @@ fn a_press_does_not_outlive_its_window() {
     input.begin(&abandoned_input(), 1.0);
     assert!(!input.down && input.pointer.is_none(), "the release must not click what was under the pointer");
     assert_eq!(input.modifiers, Modifiers::default());
+}
+
+/// Whether a hidden window is closed (not merely minimized).
+/// On macOS, a miniaturized window also reports `is_visible() == Some(false)`.
+fn is_closed_window(hidden: bool, has_live: bool, visible: Option<bool>, minimized: Option<bool>) -> bool {
+    hidden && (!has_live || (visible == Some(false) && minimized != Some(true)))
+}
+
+#[test]
+fn minimized_macos_window_is_not_treated_as_closed() {
+    assert!(is_closed_window(true, false, None, None));
+    assert!(is_closed_window(true, true, Some(false), Some(false)));
+    assert!(!is_closed_window(true, true, Some(false), Some(true)));
+    assert!(!is_closed_window(true, true, Some(true), Some(true)));
+    assert!(!is_closed_window(false, true, Some(true), Some(false)));
 }
 
 /// How long a window has to be out of sight before its memory is given back.
@@ -523,6 +541,10 @@ impl<A: App> Host<A> {
             .with_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)))
             // Shown after the first frame, so there is no flash.
             .with_visible(false);
+        let attrs = match o.position {
+            Some((x, y)) => attrs.with_position(PhysicalPosition::new(x, y)),
+            None => attrs,
+        };
         #[cfg(target_os = "linux")]
         let attrs = winit::platform::wayland::WindowAttributesExtWayland::with_name(attrs, &o.app_id, &o.app_id);
         let attrs = match &o.icon {
@@ -551,7 +573,7 @@ impl<A: App> Host<A> {
         let window = Arc::new(el.create_window(attrs).map_err(|e| e.to_string())?);
         // Must exist before the window is shown.
         let access = accesskit_winit::Adapter::with_event_loop_proxy(el, &window, self.proxy.clone());
-        fit_on_screen(&window);
+        fit_on_screen(&window, o.position.is_some());
         Ok((window, access))
     }
 
@@ -566,6 +588,7 @@ impl<A: App> Host<A> {
     }
 
     fn graphics(&mut self, window: &Arc<Window>) -> Result<Graphics, String> {
+        crate::gpu::trace("graphics start");
         let o = &self.options;
         let open = |instance: wgpu::Instance, software: bool| {
             let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
@@ -666,6 +689,7 @@ impl<A: App> Host<A> {
         };
         let renderer = (!cpu).then(|| Renderer::new(&gpu, format, scene_alpha));
         let raster = cpu.then(crate::raster::Raster::default);
+        crate::gpu::trace(&format!("graphics ready: {}", gpu.describe()));
         log::info!("rendering on {}", gpu.describe());
         self.ctx.graphics = format!("{}, {:?}, {:?}, driver {} {}", info.name, info.device_type, info.backend, info.driver, info.driver_info).trim_end().trim_end_matches(", driver").into();
         Ok(Graphics { gpu, surface, config, renderer, raster, corner, #[cfg(target_os = "macos")] split })
@@ -985,6 +1009,7 @@ impl<A: App> Host<A> {
                     match acquire(&split.main_surface, &mut split.main_config, &live.gpu.device) {
                         Ok(f) => f,
                         Err(false) => {
+                            renderer.forget();
                             self.wake_at = Some(now + self.app.minimized_interval().unwrap_or(COVERED_INTERVAL));
                             return;
                         }
@@ -1002,6 +1027,7 @@ impl<A: App> Host<A> {
                     match acquire(&split.side_surface, &mut split.side_config, &live.gpu.device) {
                         Ok(f) => f,
                         Err(false) => {
+                            renderer.forget();
                             self.wake_at = Some(now + self.app.minimized_interval().unwrap_or(COVERED_INTERVAL));
                             return;
                         }
@@ -1058,6 +1084,7 @@ impl<A: App> Host<A> {
                 // Other windows cover all of it. The app goes on at the pace of a minimized one, and
                 // input, a wake or the window coming into view draw at once.
                 C::Occluded => {
+                    renderer.forget();
                     self.wake_at = Some(now + self.app.minimized_interval().unwrap_or(COVERED_INTERVAL));
                     return;
                 }
@@ -1191,8 +1218,13 @@ impl<A: App> Host<A> {
                         }
                     }
                     if let Some(l) = &self.live {
-                        l.window.set_visible(true);
-                        l.window.set_minimized(false);
+                        let minimized = l.window.is_minimized() == Some(true);
+                        if l.window.is_minimized() != Some(false) {
+                            l.window.set_minimized(false);
+                        }
+                        if !(cfg!(target_os = "macos") && minimized) && l.window.is_visible() != Some(true) {
+                            l.window.set_visible(true);
+                        }
                         l.window.focus_window();
                         self.exposed = true;
                         self.redraw = true;
@@ -1560,7 +1592,12 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             self.wake();
         }
         // Closed, and not only minimized.
-        let closed = hidden && self.live.as_ref().is_none_or(|l| l.window.is_visible() == Some(false));
+        let closed = is_closed_window(
+            hidden,
+            self.live.is_some(),
+            self.live.as_ref().and_then(|l| l.window.is_visible()),
+            self.live.as_ref().and_then(|l| l.window.is_minimized()),
+        );
         if let Some(dt) = self.app.minimized_interval()
             && hidden
         {
@@ -1622,9 +1659,23 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
     }
 }
 
-/// Center the window on its monitor, smaller if it would not fit.
-fn fit_on_screen(window: &Window) {
-    let Some(m) = window.current_monitor().or_else(|| window.primary_monitor()) else { return };
+/// Center the window on its monitor, or keep a restored position on the monitor it belongs to,
+/// smaller if it would not fit.
+fn fit_on_screen(window: &Window, placed: bool) {
+    let saved = placed.then(|| window.outer_position().ok().map(|p| (p.x, p.y))).flatten();
+    let monitors: Vec<_> = window.available_monitors().collect();
+    let monitor_at = |x: i32, y: i32| {
+        monitors.iter().find(|m| {
+            let (p, s) = (m.position(), m.size());
+            x >= p.x && x < p.x + s.width as i32 && y >= p.y && y < p.y + s.height as i32
+        })
+    };
+    let m = saved
+        .and_then(|(x, y)| monitor_at(x + 32, y + 32).cloned())
+        .or_else(|| window.current_monitor())
+        .or_else(|| window.primary_monitor())
+        .or_else(|| monitors.first().cloned());
+    let Some(m) = m else { return };
     let (area, at) = (m.size(), m.position());
     // Room for a taskbar or dock and the title bar.
     let reserve = (96.0 * m.scale_factor()) as u32;
@@ -1634,9 +1685,21 @@ fn fit_on_screen(window: &Window) {
     if (w, h) != (size.width, size.height) {
         let _ = window.request_inner_size(PhysicalSize::new(w, h));
     }
-    let x = at.x + (area.width.saturating_sub(w) / 2) as i32;
-    let y = at.y + (area.height.saturating_sub(h + reserve / 2) / 3) as i32;
-    window.set_outer_position(PhysicalPosition::new(x, y));
+    if let Some((x, y)) = saved {
+        // Keep the restored window whole on that monitor, clear of a taskbar at the bottom.
+        let outer = window.outer_size();
+        let right = at.x + area.width as i32;
+        let bottom = at.y + area.height.saturating_sub(reserve) as i32;
+        let nx = x.clamp(at.x, (right - outer.width as i32).max(at.x));
+        let ny = y.clamp(at.y, (bottom - outer.height as i32).max(at.y));
+        if (nx, ny) != (x, y) {
+            window.set_outer_position(PhysicalPosition::new(nx, ny));
+        }
+    } else {
+        let x = at.x + (area.width.saturating_sub(w) / 2) as i32;
+        let y = at.y + (area.height.saturating_sub(h + reserve / 2) / 3) as i32;
+        window.set_outer_position(PhysicalPosition::new(x, y));
+    }
 }
 
 #[cfg(target_os = "windows")]
