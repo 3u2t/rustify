@@ -165,10 +165,10 @@ impl Movie {
         }
     }
     pub fn draw(&mut self, ui: &mut Ui, a: Rect, corner: f32, playing: bool) {
-        self.draw_with(ui, a, corner, playing, 0.5)
+        self.draw_with(ui, a, corner, playing, 0.5, rust_glass::paint::Feather::default())
     }
     /// Vertical alignment of the portrait crop: 0 keeps the top, 0.5 centers the frame.
-    pub fn draw_with(&mut self, ui: &mut Ui, a: Rect, corner: f32, playing: bool, align_y: f32) {
+    pub fn draw_with(&mut self, ui: &mut Ui, a: Rect, corner: f32, playing: bool, align_y: f32, feather: rust_glass::paint::Feather) {
         if self.frames.is_empty() {
             return;
         }
@@ -194,7 +194,7 @@ impl Movie {
         if let Some(id) = self.tex {
             let uv = canvas_uv(a, align_y);
             let mut p = ui.painter();
-            let mask = p.add_mask(a, corner, false, Default::default());
+            let mask = p.add_mask(a, corner, false, feather);
             p.with_mask(mask, |p| p.video_nv12_uv(a, id, uv, VW, VH))
         }
     }

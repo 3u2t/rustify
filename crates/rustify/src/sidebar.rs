@@ -460,16 +460,25 @@ impl Desk {
         if !hero.intersects(&ui.clip) {
             return;
         }
-        if !css::apple() {
-            // A uniform tint for white type, without dark bands at either edge.
+        if !css::apple() && !css::spotify() {
+            // A uniform tint for white type; the glass shows through below the artist names.
             let mask = ui.mask;
-            if !css::spotify() {
-                // Let the glass show through below the artist names.
-                ui.mask = ui.painter().add_mask(hero, 0., false, Feather { bottom: 24., ..Default::default() });
-            }
-            self.movie.draw_with(ui, hero, 0., self.audio.is_playing(), 0.);
+            ui.mask = ui.painter().add_mask(hero, 0., false, Feather { bottom: 24., ..Default::default() });
+            self.movie.draw_with(ui, hero, 0., self.audio.is_playing(), 0., Feather::default());
             ui.painter().fill(hero, 0., Color::black(0.43));
             ui.mask = mask;
+            return;
+        }
+        if !css::apple() {
+            // Fade the Canvas and its darkening into the panel at the foot, as Spotify does.
+            let feather = Feather { bottom: hero.height() * 0.18, ..Default::default() };
+            self.movie.draw_with(ui, hero, 0., self.audio.is_playing(), 0., feather);
+            let mask = ui.painter().add_mask(hero, 0., false, feather);
+            let shade = hero.height() * 0.38;
+            let low = rect(hero.left(), hero.bottom() - shade, hero.width(), shade);
+            ui.painter().with_mask(mask, |p| {
+                p.gradient(low, 0., Color::black(0.), Color::black(0.72), vec2(0., 1.));
+            });
             return;
         }
         let feather = Feather { bottom: hero.height() * 0.11, ..Default::default() };
