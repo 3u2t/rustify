@@ -91,6 +91,11 @@ parts:
       install -Dm644 LICENSE "$CRAFT_PART_INSTALL/usr/share/doc/rustify/LICENSE"
       install -Dm644 docs/licensing-v1/LICENSES/Onest-OFL.txt \
         "$CRAFT_PART_INSTALL/usr/share/doc/rustify/Onest-OFL.txt"
+      install -Dm644 docs/licensing-v1/LICENSE.md \
+        "$CRAFT_PART_INSTALL/usr/share/doc/rustify/RUSTIFY-LICENSE.md"
+      install -Dm644 docs/licensing-v1/THIRD-PARTY-NOTICES.md \
+        "$CRAFT_PART_INSTALL/usr/share/doc/rustify/THIRD-PARTY-NOTICES.md"
+      cp -a docs/licensing-v1/LICENSES "$CRAFT_PART_INSTALL/usr/share/doc/rustify/"
       if [ -f crates/rustify-core/src/playplay/data/NOTICE.md ]; then
         install -Dm644 crates/rustify-core/src/playplay/data/NOTICE.md \
           "$CRAFT_PART_INSTALL/usr/share/doc/rustify/PLAYPLAY_NOTICE.md"

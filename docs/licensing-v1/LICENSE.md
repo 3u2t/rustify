@@ -1,7 +1,7 @@
 # Rustify Public Source and Binary License
 
-> **DRAFT FOR REVIEW · NOT ADOPTED**
-> The proposed policy date is 2026-12-30. Neither source nor packages have been designated.
+> **ADOPTED · Effective 2026-12-30**
+> Covered source is listed in Schedule A.1 and the first covered revision is marked by the tag `license-v1-start`. Official releases under version 1.0 are recorded in Schedule A.2.
 
 **Version 1.0 · Proprietary · All rights not expressly granted are reserved**
 
@@ -207,19 +207,20 @@ Similarity alone does not establish copying. Routine API calls, imports, constru
 | Field | Details |
 | --- | --- |
 | Licensor and authority | Davidonchik (pseudonym, [GitHub account](https://github.com/Davidonchik)), acting as copyright holder solely for original contributions identified in A.1 for which Davidonchik holds the relevant rights. Davidonchik and Rustify team members authorized by Davidonchik may issue written permissions within their authority under Section 13.2.4. |
-| Official licensing contacts | [Rustify contact form](https://contact.rustify.fearlink.cc/) for permission requests and verification of written grants. This Schedule designates the form. The corresponding [Licensing and permissions section](https://github.com/Davidonchik/rustify/blob/main/README.md#licensing-and-permissions) is pending publication. Save the private link provided after submission to access the reply. |
+| Official licensing contacts | [Rustify contact form](https://contact.rustify.fearlink.cc/) for permission requests and verification of written grants. This Schedule designates the form. The corresponding [Licensing and permissions section](https://github.com/Davidonchik/rustify/blob/main/README.md#licensing-and-permissions) is published in the repository. Save the private link provided after submission to access the reply. |
 | Formal notices | The same [Rustify contact form](https://contact.rustify.fearlink.cc/) is designated for electronic notices. This designation does not limit any legally required method of service. |
 | Repository | [Davidonchik/rustify](https://github.com/Davidonchik/rustify) |
 | Policy effective date | 2026-12-30. This date alone does not bring any source contribution or binary within scope. |
-| Last public MIT baseline | The latest verified reference for this draft is [8e735ca55ae3baf5ad3df8a71b4b633b2edb4bbb](https://github.com/Davidonchik/rustify/commit/8e735ca55ae3baf5ad3df8a71b4b633b2edb4bbb) on `main`. Confirm the final baseline at adoption. Separate rights in material released elsewhere or under other revisions are preserved. |
-| First covered revision | The tag `license-v1-start` is reserved for the first revision identifying covered work in A.1. The tag has not been created. No revision is designated yet. |
+| Last public MIT baseline | [8e735ca55ae3baf5ad3df8a71b4b633b2edb4bbb](https://github.com/Davidonchik/rustify/commit/8e735ca55ae3baf5ad3df8a71b4b633b2edb4bbb) on `main`. Material released under MIT up to this baseline remains under MIT. Separate rights in material released elsewhere or under other revisions are preserved. |
+| First covered revision | The tag `license-v1-start` marks the first revision identifying covered work in A.1. Changes made after the MIT baseline are covered by this license as listed in A.1. |
 | Terms | Rustify Public Source and Binary License, version 1.0 |
 
 ### A.1. Covered Source and assets
 
 | Repository path or component | Original contribution covered and rights holder | Earlier and separately licensed material excluded |
 | --- | --- | --- |
-| No Covered Source or assets designated yet | No original contribution is listed under version 1.0. The first entry must identify its path, specific changes relative to the MIT baseline and rights holder. | Earlier MIT material, separately licensed components, third-party materials and unlisted contributions are excluded. |
+| `crates/`, `scripts/`, `packaging/`, `.github/`, `snap/`, `themes/` | Original source code, build and release configuration, packaging scripts, workflows and themes added or changed after the MIT baseline; rights holder Davidonchik. | Earlier MIT material up to the baseline, separately licensed components, third-party materials and unlisted contributions are excluded. |
+| `docs/`, `assets/` (excluding third-party files), `README.md`, `README_RU.md`, `CONTRIBUTING.md`, `CODE_SIGNING.md`, `MACOS.md`, `LINUX.md`, `RELEASE_NOTES.md` | Original documentation, artwork, icons and logo files added or changed after the MIT baseline; rights holder Davidonchik. | Earlier MIT material, third-party notices and licence texts under `docs/licensing-v1/LICENSES/`, the Onest-based font files under `assets/fonts/` (SIL OFL 1.1) and other separately licensed components are excluded. |
 
 The scope recorded in a revision applies to identified original contributions in that revision. Later changes within a listed path are covered only to the extent the scope entry identifies them and the Licensor has the necessary rights. Update this table or the incorporated inventory when adding covered work. A broad path entry cannot override the exclusions in Section 2.
 
@@ -229,7 +230,7 @@ The scope recorded in a revision applies to identified original contributions in
 | --- | --- | --- |
 | No official binary covered yet | None | None |
 
-[Rustify v0.2.3](https://github.com/Davidonchik/rustify/releases/tag/v0.2.3) is outside the scope of this draft. No first release under version 1.0 has been selected. Coverage requires an entry identifying each actual package, its platform, build, distribution date, official URL, source revision and notices.
+[Rustify v0.2.3](https://github.com/Davidonchik/rustify/releases/tag/v0.2.3) and earlier releases are outside the scope of this license. Official Releases published under version 1.0 are recorded in this table when issued; each entry identifies the version, platform, package, build, distribution date, official URL, source revision and notices.
 
 A release record can be incorporated by listing its unique version, location and corresponding license edition. A fork’s artifacts, user builds and packages that merely share a filename are not designated by this table.
 

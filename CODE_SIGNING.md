@@ -1,6 +1,6 @@
 # Code signing policy
 
-Rustify is an open-source desktop music client maintained by Davidonchik and licensed under [MIT](LICENSE). This policy covers Windows release artifacts.
+Rustify is a desktop music client maintained by Davidonchik. Earlier code is under [MIT](LICENSE); original changes after the MIT baseline are covered by the [Rustify Public Source and Binary License v1.0](docs/licensing-v1/LICENSE.md). This policy covers Windows release artifacts.
 
 Free code signing provided by SignPath.io, certificate by SignPath Foundation. Windows release artifacts are signed through SignPath when the release workflow has SignPath credentials configured; otherwise the Windows build is published unsigned.
 
@@ -33,6 +33,6 @@ Pull requests from external contributors are reviewed by the maintainer before m
 
 Rustify does not include telemetry. Network connections, stored data and privacy details are described in the [Data and privacy](README.md#data-and-privacy) section of the README.
 
-## Proposed license change
+## Licensing and signing
 
-The [v1.0 proposal](docs/licensing-v1/LICENSE.md) designates no release yet. Before submitting a build with proprietary components, confirm the applicable signing plan. [SignPath Foundation's free OSS conditions](https://signpath.org/terms) exclude proprietary components.
+The [Rustify Public Source and Binary License v1.0](docs/licensing-v1/LICENSE.md) is effective from 2026-12-30 for the original changes listed in Schedule A.1; earlier MIT material remains under MIT. [SignPath Foundation's free OSS conditions](https://signpath.org/terms) exclude proprietary components, so builds that include material covered by the new license must not be submitted under the free OSS signing plan.

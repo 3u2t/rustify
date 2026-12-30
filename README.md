@@ -347,9 +347,9 @@ Readings of lyrics come from IPADIC (Nara Institute of Science and Technology) a
 
 ## Licensing and permissions
 
-The [MIT license](LICENSE) continues to apply to Rustify code released under it. See the [component register](docs/licensing-v1/THIRD-PARTY-NOTICES.md) for separate terms. The [Rustify Public Source and Binary License v1.0 draft](docs/licensing-v1/LICENSE.md) currently lists no covered contributions or packages. The draft does not cover [v0.2.3](https://github.com/Davidonchik/rustify/releases/tag/v0.2.3).
+The [MIT license](LICENSE) remains in effect for Rustify code released under it up to the last public MIT baseline. Original changes made after that baseline (listed in [Schedule A.1](docs/licensing-v1/LICENSE.md#a1-covered-source-and-assets)) are covered by the [Rustify Public Source and Binary License v1.0](docs/licensing-v1/LICENSE.md), effective 2026-12-30. Releases published before version 1.0, including [v0.2.3](https://github.com/Davidonchik/rustify/releases/tag/v0.2.3), remain outside its scope. Separately licensed components are listed in the [component register](docs/licensing-v1/THIRD-PARTY-NOTICES.md).
 
-Under [Sections 3.3–3.4 of the draft](docs/licensing-v1/LICENSE.md#3-public-source-permissions-and-limits), you may clone or download an unmodified revision and build it locally for personal, noncommercial purposes. This permission does not include modifying the covered code or running, testing or distributing the resulting build.
+Under [Sections 3.3–3.4 of the license](docs/licensing-v1/LICENSE.md#3-public-source-permissions-and-limits), you may clone or download an unmodified revision and build it locally for personal, noncommercial purposes. This permission does not include modifying Covered Source, running, testing or distributing the resulting build.
 
 The designated channel for permission requests, verification of written grants and formal notices is [contact.rustify.fearlink.cc](https://contact.rustify.fearlink.cc/). Save the private link shown after submission to read replies and continue the conversation. Replies are not emailed. Davidonchik and authorized Rustify team members may issue written grants within their authority. A request alone grants no permission.
 

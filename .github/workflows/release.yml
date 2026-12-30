@@ -73,7 +73,6 @@ jobs:
         with:
           name: windows-unsigned
           path: dist/windows/*.exe
-          # OFL licence notice shipped with the release
       - name: Sign Windows build
         if: steps.signpath.outputs.available == 'true'
         uses: signpath/github-action-submit-signing-request@v3
@@ -94,6 +93,9 @@ jobs:
           path: |
             dist/signed-windows/*.exe
             dist/windows/Onest-OFL.txt
+            dist/windows/RUSTIFY-LICENSE.md
+            dist/windows/THIRD-PARTY-NOTICES.md
+            dist/windows/Rustify-*-licenses.zip
       - uses: actions/upload-artifact@v4
         if: steps.signpath.outputs.available != 'true'
         with:
@@ -101,6 +103,9 @@ jobs:
           path: |
             dist/windows/*.exe
             dist/windows/Onest-OFL.txt
+            dist/windows/RUSTIFY-LICENSE.md
+            dist/windows/THIRD-PARTY-NOTICES.md
+            dist/windows/Rustify-*-licenses.zip
 
   linux:
     needs: version
@@ -196,6 +201,9 @@ jobs:
           mkdir -p release-final
           cp release-assets/windows/*.exe release-final/
           cp release-assets/windows/Onest-OFL.txt release-final/Onest-OFL.txt
+          cp release-assets/windows/RUSTIFY-LICENSE.md release-final/RUSTIFY-LICENSE.md
+          cp release-assets/windows/THIRD-PARTY-NOTICES.md release-final/THIRD-PARTY-NOTICES.md
+          cp release-assets/windows/Rustify-*-licenses.zip release-final/
           cp release-assets/linux/*.deb release-final/
           cp release-assets/linux/*.rpm release-final/
           cp release-assets/linux/*.pkg.tar.zst release-final/

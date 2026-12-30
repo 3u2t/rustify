@@ -50,6 +50,9 @@ install -m 644 "$ROOT/README.md" "$COMMON/usr/share/doc/rustify/README.md"
 install -m 644 "$ROOT/LINUX.md" "$COMMON/usr/share/doc/rustify/LINUX.md"
 install -m 644 "$ROOT/LICENSE" "$COMMON/usr/share/doc/rustify/LICENSE"
 install -m 644 "$ROOT/docs/licensing-v1/LICENSES/Onest-OFL.txt" "$COMMON/usr/share/doc/rustify/Onest-OFL.txt"
+install -m 644 "$ROOT/docs/licensing-v1/LICENSE.md" "$COMMON/usr/share/doc/rustify/RUSTIFY-LICENSE.md"
+install -m 644 "$ROOT/docs/licensing-v1/THIRD-PARTY-NOTICES.md" "$COMMON/usr/share/doc/rustify/THIRD-PARTY-NOTICES.md"
+cp -a "$ROOT/docs/licensing-v1/LICENSES" "$COMMON/usr/share/doc/rustify/LICENSES"
 if [ -f "$ROOT/crates/rustify-core/src/playplay/data/NOTICE.md" ]; then
     install -m 644 "$ROOT/crates/rustify-core/src/playplay/data/NOTICE.md" "$COMMON/usr/share/doc/rustify/PLAYPLAY_NOTICE.md"
 fi
@@ -69,6 +72,12 @@ See PLAYPLAY_NOTICE.md.
 The Rustify Sans typefaces are modified versions of Onest
 (Copyright 2021 The Onest Project Authors), licensed under the
 SIL Open Font License, Version 1.1. See Onest-OFL.txt.
+
+Licence documents:
+LICENSE - MIT License for Rustify material released up to the MIT baseline.
+RUSTIFY-LICENSE.md - Rustify Public Source and Binary License v1.0 for
+covered original changes made after that baseline (Schedule A.1).
+THIRD-PARTY-NOTICES.md and LICENSES/ - third-party components and notices.
 EOF
 
 # Debian / Ubuntu
@@ -141,7 +150,9 @@ cp "$COMMON/usr/bin/Rustify" "$COMMON/usr/bin/rustify-cli" "$ROOT/assets/rustify
    "$COMMON/usr/share/metainfo/io.github.davidonchik.Rustify.metainfo.xml" \
    "$ROOT/README.md" "$ROOT/LINUX.md" "$ROOT/LICENSE" "$COMMON/usr/share/doc/rustify/copyright" \
    "$COMMON/usr/share/doc/rustify/Onest-OFL.txt" \
+   "$COMMON/usr/share/doc/rustify/RUSTIFY-LICENSE.md" "$COMMON/usr/share/doc/rustify/THIRD-PARTY-NOTICES.md" \
    "$WORK/tar/rustify-${VERSION}-linux-x86_64/"
+cp -a "$COMMON/usr/share/doc/rustify/LICENSES" "$WORK/tar/rustify-${VERSION}-linux-x86_64/"
 if [ -f "$COMMON/usr/share/doc/rustify/PLAYPLAY_NOTICE.md" ]; then
     cp "$COMMON/usr/share/doc/rustify/PLAYPLAY_NOTICE.md" "$WORK/tar/rustify-${VERSION}-linux-x86_64/"
 fi

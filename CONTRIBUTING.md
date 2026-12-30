@@ -1,6 +1,6 @@
 # Contributing
 
-Existing MIT rights remain in effect. The [v1.0 proposal](docs/licensing-v1/LICENSE.md) lists no covered source yet. For future material listed in Schedule A.1, Sections 3.3–3.4 allow personal, noncommercial local builds of unmodified revisions. Check [Licensing and permissions](README.md#licensing-and-permissions) before modifying the code, running tests, running the application or sharing a build. A native GitHub fork alone gives no additional development rights under the proposal. Identify the origin and license of contributed work. A pull request does not automatically transfer copyright.
+Existing MIT rights remain in effect for material released under MIT. The [Rustify Public Source and Binary License v1.0](docs/licensing-v1/LICENSE.md) covers original changes made after the MIT baseline (see Schedule A.1). Sections 3.3–3.4 allow personal, noncommercial local builds of unmodified revisions. Check [Licensing and permissions](README.md#licensing-and-permissions) before modifying the code, running tests, running the application or sharing a build. A native GitHub fork alone gives no additional development rights under the license. Identify the origin and license of contributed work. A pull request does not automatically transfer copyright.
 
 You need Rust 1.90 or newer and the libraries listed in
 [Building from source](README.md#building-from-source).
