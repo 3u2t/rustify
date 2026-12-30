@@ -32,3 +32,7 @@ Pull requests from external contributors are reviewed by the maintainer before m
 ## Privacy
 
 Rustify does not include telemetry. Network connections, stored data and privacy details are described in the [Data and privacy](README.md#data-and-privacy) section of the README.
+
+## Proposed license change
+
+The [v1.0 proposal](docs/licensing-v1/LICENSE.md) designates no release yet. Before submitting a build with proprietary components, confirm the applicable signing plan. [SignPath Foundation's free OSS conditions](https://signpath.org/terms) exclude proprietary components.

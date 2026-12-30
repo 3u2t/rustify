@@ -105,14 +105,10 @@ impl Look {
 /// Adds the typefaces that come with the app. [`fonts`] takes them by name.
 pub fn load_fonts(ctx: &mut Context) {
     for font in [
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Regular.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Regular.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Extrabold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Cyrl-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Cyrl-Extrabold.ttf").as_slice(),
+        include_bytes!("../../../assets/fonts/RustifySans-Regular.ttf").as_slice(),
+        include_bytes!("../../../assets/fonts/RustifySans-Bold.ttf").as_slice(),
+        include_bytes!("../../../assets/fonts/RustifySansDisplay-Bold.ttf").as_slice(),
+        include_bytes!("../../../assets/fonts/RustifySansDisplay-ExtraBold.ttf").as_slice(),
     ] {
         ctx.text.add_font(font.to_vec())
     }
@@ -123,7 +119,8 @@ pub fn fonts(ctx: &mut Context, skin: Skin) {
     if skin == Skin::Apple && ctx.text.has_family(SYSTEM) {
         ctx.text.set_family(SYSTEM, true)
     } else {
-        ctx.text.set_families("Spotify Mix UI", "Spotify Mix UI Title", "Spotify Mix UI Cyrillic", "Spotify Mix UI Title Cyrillic")
+        // Each face already contains both scripts.
+        ctx.text.set_families("Rustify Sans", "Rustify Sans Display", "", "")
     }
 }
 pub fn glow(ctx: &mut Context) -> ImageId {

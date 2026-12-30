@@ -6,6 +6,7 @@ $portable = Join-Path $out "Rustify-$version-windows-x86_64.exe"
 $setup = Join-Path $out "Rustify-$version-windows-x86_64-Setup.exe"
 Copy-Item "$root/target/release/Rustify.exe" $portable -Force
 Copy-Item $portable $setup -Force
+Copy-Item "$root/docs/licensing-v1/LICENSES/Onest-OFL.txt" "$out/Onest-OFL.txt" -Force
 # Setup removes this trailer when it installs the portable payload.
 [IO.File]::AppendAllText($setup, "Rustify.Setup.v1", [Text.Encoding]::ASCII)
 Get-Item $portable, $setup

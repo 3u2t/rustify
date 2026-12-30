@@ -73,6 +73,7 @@ jobs:
         with:
           name: windows-unsigned
           path: dist/windows/*.exe
+          # OFL licence notice shipped with the release
       - name: Sign Windows build
         if: steps.signpath.outputs.available == 'true'
         uses: signpath/github-action-submit-signing-request@v3
@@ -90,12 +91,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/signed-windows/*.exe
+          path: |
+            dist/signed-windows/*.exe
+            dist/windows/Onest-OFL.txt
       - uses: actions/upload-artifact@v4
         if: steps.signpath.outputs.available != 'true'
         with:
           name: windows
-          path: dist/windows/*.exe
+          path: |
+            dist/windows/*.exe
+            dist/windows/Onest-OFL.txt
 
   linux:
     needs: version
@@ -190,6 +195,7 @@ jobs:
           TAG="${{ needs.version.outputs.tag }}"
           mkdir -p release-final
           cp release-assets/windows/*.exe release-final/
+          cp release-assets/windows/Onest-OFL.txt release-final/Onest-OFL.txt
           cp release-assets/linux/*.deb release-final/
           cp release-assets/linux/*.rpm release-final/
           cp release-assets/linux/*.pkg.tar.zst release-final/

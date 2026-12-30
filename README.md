@@ -344,3 +344,13 @@ Windows release artifacts are built from this public repository by GitHub Action
 The project code is licensed under [MIT](LICENSE). The binary embeds clean-room PlayPlay resources from [SpotiRip-Lossless](https://github.com/mcbabel/SpotiRip-Lossless), licensed under CC BY-NC-SA 4.0; see `crates/rustify-core/src/playplay/data/NOTICE.md` for details.
 
 Readings of lyrics come from IPADIC (Nara Institute of Science and Technology) and the Unihan database (Unicode, Inc.); their terms are in `crates/rustify-core/src/readings/data/NOTICE.md`.
+
+## Licensing and permissions
+
+The [MIT license](LICENSE) continues to apply to Rustify code released under it. See the [component register](docs/licensing-v1/THIRD-PARTY-NOTICES.md) for separate terms. The [Rustify Public Source and Binary License v1.0 draft](docs/licensing-v1/LICENSE.md) currently lists no covered contributions or packages. The draft does not cover [v0.2.3](https://github.com/Davidonchik/rustify/releases/tag/v0.2.3).
+
+Under [Sections 3.3–3.4 of the draft](docs/licensing-v1/LICENSE.md#3-public-source-permissions-and-limits), you may clone or download an unmodified revision and build it locally for personal, noncommercial purposes. This permission does not include modifying the covered code or running, testing or distributing the resulting build.
+
+The designated channel for permission requests, verification of written grants and formal notices is [contact.rustify.fearlink.cc](https://contact.rustify.fearlink.cc/). Save the private link shown after submission to read replies and continue the conversation. Replies are not emailed. Davidonchik and authorized Rustify team members may issue written grants within their authority. A request alone grants no permission.
+
+For a permission request, identify the recipient, materials, proposed use, audience, distribution channels, territory, duration and any commercial purpose. Obtain express written permission before proceeding if you lack independent rights. See [Section 13.2](docs/licensing-v1/LICENSE.md#13-enforcement-and-final-terms).

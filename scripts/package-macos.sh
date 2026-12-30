@@ -24,6 +24,7 @@ install -m 755 "$BIN" "$APP/Contents/MacOS/Rustify"
 install -m 755 "$CLI" "$APP/Contents/MacOS/rustify-cli"
 install -m 644 "$ROOT/assets/rustify.icns" "$APP/Contents/Resources/rustify.icns"
 install -m 644 "$ROOT/MACOS.md" "$APP/Contents/Resources/README.md" 2>/dev/null || true
+install -m 644 "$ROOT/docs/licensing-v1/LICENSES/Onest-OFL.txt" "$APP/Contents/Resources/Onest-OFL.txt"
 
 # The icon of macOS 26 is made of layers, and only Xcode 26 or newer can build it. Older systems take the .icns, and
 # so does a build without that Xcode, where macOS 26 puts it on a gray tile.

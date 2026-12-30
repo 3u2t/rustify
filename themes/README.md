@@ -1,5 +1,7 @@
 # Themes
 
+You retain rights in original themes and CSS you create. Existing MIT and third-party rights remain in effect. Under the [v1.0 proposal](../docs/licensing-v1/LICENSE.md), you may share independently written compatible themes without including proprietary material. For work that requires additional permission, see [Licensing and permissions](../README.md#licensing-and-permissions).
+
 | | What it is | Who gets it |
 | --- | --- | --- |
 | **A theme** | A whole look, like Spotify, Liquid Glass and Apple Music. Written in Rust, a part of the app | Everyone, with the next version of Rustify |
