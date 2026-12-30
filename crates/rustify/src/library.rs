@@ -2035,6 +2035,7 @@ impl Desk {
             );
             note(ui, &about);
             note(ui, tr("PlayPlay resources by SpotiRip-Lossless, CC BY-NC-SA 4.0."));
+            note(ui, tr("Rustify Sans typefaces: a modified version of Onest, SIL OFL 1.1."));
             let u = row(ui, 42.);
             // Both buttons below each other have one width.
             let [copy, check] = [tr("Copy debug info"), tr("Check for updates")];
@@ -2077,6 +2078,10 @@ impl Desk {
             ui.hyperlink(
                 tr("View license"),
                 "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+            );
+            ui.hyperlink(
+                tr("View font license (OFL 1.1)"),
+                "https://github.com/Davidonchik/rustify/blob/main/docs/licensing-v1/LICENSES/Onest-OFL.txt",
             );
         }
         if searching && SETTINGS_FOUND.get() == 0 {

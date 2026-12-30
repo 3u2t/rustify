@@ -481,6 +481,28 @@ async fn screens_of(a: &mut Audit, w: &mut Walk, name: &str, screens: usize) {
     }
 }
 
+#[test]
+fn rustify_sans_faces() {
+    let mut ctx = Context::new();
+    load_fonts(&mut ctx);
+    fonts(&mut ctx, Skin::Glass);
+    for (size, weight, family, expected) in [
+        (13., Weight::Regular, "Rustify Sans", 400),
+        (16., Weight::Semibold, "Rustify Sans", 700),
+        (22., Weight::Bold, "Rustify Sans Display", 700),
+        (60., Weight::Black, "Rustify Sans Display", 800),
+    ] {
+        let style = TextStyle::new(size).weight(weight);
+        let layout = ctx.text.layout("Rustify·Ёжик·Їжак·Ґанок·Łódź·Đà·03:19", &style);
+        let faces = ctx.text.faces(&layout);
+        assert!(!faces.is_empty());
+        for face in faces {
+            assert!(!face.missing);
+            assert_eq!((face.family.as_str(), face.weight), (family, expected));
+        }
+    }
+}
+
 /// Which fonts draw the interface in every language: whether a letter is missing, a word has letters of
 /// two fonts, bold text is not bold, or letters are taller than their line.
 #[test]

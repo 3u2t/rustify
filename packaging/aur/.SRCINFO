@@ -6,6 +6,7 @@ pkgbase = rustify
 	arch = x86_64
 	license = MIT
 	license = CC-BY-NC-SA-4.0
+	license = OFL-1.1
 	makedepends = cargo
 	makedepends = pkgconf
 	makedepends = vulkan-headers
