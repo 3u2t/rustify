@@ -675,7 +675,6 @@ impl App for Rustify {
     fn setup(&mut self, ctx: &mut Context) {
         tray::set_waker(ctx.waker());
         ctx.theme.dark = true;
-        ctx.clear_color = Color::hex(0x080714).alpha(1.);
         ctx.theme.accent = ACCENT;
         ctx.theme.body_size = 15.;
         ctx.theme.scroll_bars = true;
@@ -707,7 +706,7 @@ impl App for Rustify {
             .set_enabled(self.desk.as_ref().is_some_and(|d| d.extra.custom_css));
         self.css.poll();
         css::apply_to_context(ctx, ACCENT);
-        ctx.clear_color = if self.skin() == Some(Skin::Apple) { ctx.clear_color.alpha(1.) } else { Color::hex(0x080714).alpha(1.) };
+        ctx.clear_color = ctx.clear_color.alpha(1.);
         ctx.set(Id::new("apple-sheet-right"), 0.0f32);
         if let Some(w) = self.window.as_deref() {
             icons::follow(w);

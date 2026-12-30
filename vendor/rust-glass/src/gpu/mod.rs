@@ -1158,6 +1158,7 @@ fn pipe(
     topology: wgpu::PrimitiveTopology,
     format: wgpu::TextureFormat,
     blend: Option<wgpu::BlendState>,
+    write_alpha: bool,
 ) -> wgpu::RenderPipeline {
     trace(&format!("pipeline {label}"));
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1179,8 +1180,9 @@ fn pipe(
             targets: &[Some(wgpu::ColorTargetState {
                 format,
                 blend,
-                // The scene keeps no alpha; the half target and the output need it.
-                write_mask: if format == SCENE_FORMAT {
+                // The opaque scene keeps its alpha from the clear; the blur chain still writes
+                // it, because glass reads the alpha to tell what is behind the window.
+                write_mask: if format == SCENE_FORMAT && !write_alpha {
                     wgpu::ColorWrites::COLOR
                 } else {
                     wgpu::ColorWrites::ALL
@@ -1205,13 +1207,13 @@ fn scene_pipes(
     use wgpu::PrimitiveTopology::{TriangleList, TriangleStrip};
     let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
     [
-        pipe(device, "shape", shape, &s.shape, ("vs", "fs"), TriangleStrip, format, over),
-        pipe(device, "shape soft", shape, &s.shape, ("vs", "fs_soft"), TriangleStrip, format, over),
+        pipe(device, "shape", shape, &s.shape, ("vs", "fs"), TriangleStrip, format, over, false),
+        pipe(device, "shape soft", shape, &s.shape, ("vs", "fs_soft"), TriangleStrip, format, over, false),
         // Takes the place of what was there, for the clear color.
-        pipe(device, "clear", shape, &s.shape, ("vs", "fs"), TriangleStrip, format, None),
-        pipe(device, "glass", glass, &s.glass, ("vs", "fs"), TriangleStrip, format, over),
-        pipe(device, "blur", blur, &s.blur, ("vs", "fs"), TriangleList, format, None),
-        pipe(device, "bed", blur, &s.blur, ("vs", "copy"), TriangleList, format, None),
+        pipe(device, "clear", shape, &s.shape, ("vs", "fs"), TriangleStrip, format, None, false),
+        pipe(device, "glass", glass, &s.glass, ("vs", "fs"), TriangleStrip, format, over, false),
+        pipe(device, "blur", blur, &s.blur, ("vs", "fs"), TriangleList, format, None, true),
+        pipe(device, "bed", blur, &s.blur, ("vs", "copy"), TriangleList, format, None, false),
     ]
 }
 
@@ -1314,9 +1316,10 @@ impl Renderer {
             TriangleStrip,
             HALF_FORMAT,
             None,
+            true,
         );
         let present_pipe =
-            pipe(&device, "present", &layouts[2], &shaders.blur, ("vs", "present"), TriangleList, output, None);
+            pipe(&device, "present", &layouts[2], &shaders.blur, ("vs", "present"), TriangleList, output, None, true);
         trace("pipeline stats");
         let stats_pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("stats"),
