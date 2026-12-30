@@ -656,6 +656,8 @@ mod tests {
         wav.extend_from_slice(&1600u32.to_le_bytes());
         wav.extend_from_slice(&[0u8; 1600]);
         fs::write(&path, wav).unwrap();
+        #[cfg(unix)]
+        let path = path.canonicalize().unwrap();
         let covers = dir.join("covers");
         let art = local_cover_art_in(&covers, &path).expect("the picture in the file");
         assert_eq!(art.sources.len(), 1);
